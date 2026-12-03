@@ -19,7 +19,6 @@ import Toybox.Attention;
 import Toybox.Communications;
 import Toybox.FitContributor;
 import Toybox.Lang;
-import Toybox.Position;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.Timer;
@@ -42,6 +41,8 @@ class SatzweiseApp extends Application.AppBase {
     var exitAt as Number = 0;
     var ended as String? = null;
     var lastInput as Number = 0;
+    // Zuletzt Nachricht vom Handy (für das Beenden eines verwaisten Trainings).
+    var lastPhone as Number = 0;
     var sending as Boolean = false;
     var connected as Boolean = false;
     var session as ActivityRecording.Session? = null;
@@ -69,12 +70,12 @@ class SatzweiseApp extends Application.AppBase {
         if (cached instanceof Dictionary) {
             state = cached;
         }
-        gpsOff();
         if (Communications has :registerForPhoneAppMessages) {
             Communications.registerForPhoneAppMessages(method(:onPhone));
         }
         _sid = (now() % 1000000) * 1000 + (System.getTimer() % 1000);
         lastInput = now();
+        lastPhone = now();
         demo();
         _timer = new Timer.Timer();
         _timer.start(method(:tick), 1000, true);
@@ -115,6 +116,7 @@ class SatzweiseApp extends Application.AppBase {
 
     function onPhone(msg as Communications.PhoneAppMessage) as Void {
         connected = true;
+        lastPhone = now();
         var data = msg.data;
         if (!(data instanceof Dictionary)) {
             return;
@@ -304,6 +306,13 @@ class SatzweiseApp extends Application.AppBase {
         // Akku: nach dem Speichern und nach 3 min ohne Bedienung am
         // Startbildschirm schließt sich die App.
         var t = now();
+        // Training läuft auf der Uhr, aber 30 min weder Bedienung noch
+        // Nachricht vom Handy: vergessen. Speichern und schließen, statt
+        // stundenlang weiter aufzuzeichnen.
+        if (session != null && t - lastInput > 1800 && t - lastPhone > 1800) {
+            endRecording(true);
+            System.exit();
+        }
         if ((exitAt > 0 && t >= exitAt) || (p.equals("idle") && session == null && queue.size() == 0 && t - lastInput > 180)) {
             System.exit();
         }
@@ -317,13 +326,9 @@ class SatzweiseApp extends Application.AppBase {
 
     // ------------------------------------------------------------ Aufzeichnung
 
-    // Krafttraining braucht keine Strecke: GPS aus, damit Garmin Connect
-    // keine Karte zeigt und der Akku geschont wird.
-    function gpsOff() as Void {
-        if (Toybox has :Position && Position has :enableLocationEvents) {
-            Position.enableLocationEvents(Position.LOCATION_DISABLE, null);
-        }
-    }
+    // GPS: Die App hat absichtlich keine Berechtigung „Positioning“ mehr.
+    // So kann die Aufzeichnung keine Strecke enthalten (keine Karte in
+    // Garmin Connect/Strava), und das GPS kostet keinen Akku.
 
     // Eine Runde abschließen: Aufwärmen, Satz (mit Übung, Wiederholungen,
     // Gewicht) oder Pause – wie beim eingebauten Krafttraining.
@@ -350,7 +355,6 @@ class SatzweiseApp extends Application.AppBase {
             :sport => Activity.SPORT_TRAINING,
             :subSport => Activity.SUB_SPORT_STRENGTH_TRAINING
         });
-        gpsOff();
         if (session has :createField) {
             _fExercise = session.createField("Uebung", 0, FitContributor.DATA_TYPE_STRING,
                 {:mesgType => FitContributor.MESG_TYPE_LAP, :count => 32});
