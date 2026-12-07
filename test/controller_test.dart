@@ -439,4 +439,21 @@ void main() {
     expect(c.sessions, isEmpty);
     expect(c.lastEnd, 'cancelled');
   });
+
+  test('Puls von der Uhr landet im Training, auch nachgeschickt', () {
+    c.startWorkout('torso');
+    final t0 = c.now.millisecondsSinceEpoch ~/ 1000;
+    runLockAction(c, 'hr:${t0 + 60}:10:100,0,110');
+    runLockAction(c, 'hr:$t0:10:90,95');
+    expect(c.workout!.hr, [0, 90, 10, 95, 60, 100, 80, 110]);
+    c.pickExercise('Bankdrücken');
+    oneSet(end: true);
+    c.rate(Rating.passend);
+    pass(300);
+    c.finishWorkout();
+    c.saveWorkout();
+    expect(c.sessions.single.items.single.warmupStart, isNotNull);
+    runLockAction(c, 'hr:${t0 + 290}:10:120');
+    expect(c.sessions.single.hr.sublist(c.sessions.single.hr.length - 2), [290, 120]);
+  });
 }

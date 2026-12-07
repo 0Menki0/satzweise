@@ -140,7 +140,8 @@ object WatchBridge {
             }
             if (action == "hello") return@post
             pending.add(action)
-            askToOpen(action.startsWith("go:"))
+            // Pulswerte kommen jede Minute: dafür nicht jedes Mal stören.
+            if (!action.startsWith("hr:")) askToOpen(action.startsWith("go:"))
         }
     }
 

@@ -149,6 +149,15 @@ void runLockAction(AppController c, String id) {
   final w = c.workout;
   if (id == 'undo') return c.undo();
   if (id == 'restFinished') return c.tick();
+  if (id.startsWith('hr:')) {
+    // hr:<Beginn>:<Abstand>:<Werte,…> von der Uhr.
+    final p = id.split(':');
+    if (p.length != 4) return;
+    final t0 = int.tryParse(p[1]), step = int.tryParse(p[2]);
+    final v = [for (final x in p[3].split(',')) int.tryParse(x) ?? 0];
+    if (t0 != null && step != null && step > 0) c.addHeartRate(t0, step, v);
+    return;
+  }
   if (id.startsWith('go:')) {
     // go:<Tag>:<Ort>, z. B. von der Uhr: Training starten.
     final p = id.split(':');

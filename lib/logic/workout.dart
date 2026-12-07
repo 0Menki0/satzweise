@@ -31,7 +31,9 @@ class ActiveWorkout {
     this.lastMachine = '',
     this.rating,
     List<int>? lastReps,
-  })  : sets = sets ?? [],
+    List<int>? hr,
+  })  : hr = hr ?? [],
+        sets = sets ?? [],
         items = items ?? [],
         lastReps = lastReps ?? [];
 
@@ -58,6 +60,9 @@ class ActiveWorkout {
   String note;
   String lastMachine;
   Rating? rating;
+
+  /// Puls von der Uhr: abwechselnd Sekunde seit Beginn und Schläge/min.
+  final List<int> hr;
 
   /// Wiederholungen je Satz vom letzten Mal (Vorlage für neue Sätze).
   List<int> lastReps;
@@ -110,6 +115,7 @@ class ActiveWorkout {
         'lastMachine': lastMachine,
         'rating': rating?.name,
         'lastReps': lastReps,
+        'hr': hr,
       };
 
   static DateTime? _d(Object? v) => v == null ? null : DateTime.parse(v as String);
@@ -136,6 +142,7 @@ class ActiveWorkout {
         lastMachine: j['lastMachine'] as String? ?? '',
         rating: j['rating'] == null ? null : Rating.values.byName(j['rating'] as String),
         lastReps: [for (final r in (j['lastReps'] as List?) ?? const []) r as int],
+        hr: (j['hr'] as List?)?.cast<int>(),
       );
 
   ActiveWorkout clone() => ActiveWorkout.fromJson(toJson());

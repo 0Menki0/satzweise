@@ -114,7 +114,7 @@ class MainView extends WatchUi.View {
         dc.setColor(MUTE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, 34, Graphics.FONT_XTINY, head, Graphics.TEXT_JUSTIFY_CENTER);
         var line2 = "";
-        if (_app.sending) {
+        if (_app.sendingSlow()) {
             line2 = "sendet …";
         } else if (_app.queue.size() > 0 && !_app.connected) {
             line2 = "offline, " + _app.queue.size().format("%d") + " offen";

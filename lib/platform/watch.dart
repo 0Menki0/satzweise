@@ -111,7 +111,11 @@ class WatchBridge {
       _sync();
       return;
     }
+    // Die Uhr verwirft Stände, die ankommen, während sie selbst sendet.
+    // Deshalb nach jeder Nachricht von ihr den Stand auf jeden Fall schicken.
+    _last = null;
     runLockAction(c, action);
+    _sync();
   }
 
   Future<void> _sync() async {

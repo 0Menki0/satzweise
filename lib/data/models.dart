@@ -173,7 +173,11 @@ class ExerciseLog {
     this.note = '',
     this.rating,
     this.nextWeight,
+    this.warmupStart,
   });
+
+  /// Beginn des Aufwärmens vor dieser Übung (für den Ablauf im Verlauf).
+  DateTime? warmupStart;
 
   final String exercise;
   final List<SetEntry> sets;
@@ -195,7 +199,8 @@ class ExerciseLog {
       machine: machine,
       note: note,
       rating: rating,
-      nextWeight: nextWeight);
+      nextWeight: nextWeight,
+      warmupStart: warmupStart);
 
   Map<String, dynamic> toJson() => {
         'exercise': exercise,
@@ -204,6 +209,7 @@ class ExerciseLog {
         'note': note,
         if (rating != null) 'rating': rating!.name,
         if (nextWeight != null) 'nextWeight': nextWeight,
+        if (warmupStart != null) 'warmupStart': warmupStart!.toIso8601String(),
       };
 
   factory ExerciseLog.fromJson(Map<String, dynamic> j) => ExerciseLog(
@@ -213,6 +219,7 @@ class ExerciseLog {
         note: j['note'] as String? ?? '',
         rating: j['rating'] == null ? null : Rating.values.byName(j['rating'] as String),
         nextWeight: (j['nextWeight'] as num?)?.toDouble(),
+        warmupStart: j['warmupStart'] == null ? null : DateTime.parse(j['warmupStart'] as String),
       );
 }
 
@@ -225,7 +232,11 @@ class Session {
     required this.day,
     required this.items,
     this.place = Place.studio,
-  });
+    List<int>? hr,
+  }) : hr = hr ?? [];
+
+  /// Puls von der Uhr: abwechselnd Sekunde seit Beginn und Schläge/min.
+  final List<int> hr;
 
   final String id;
   final DateTime start;
@@ -246,6 +257,7 @@ class Session {
         'day': day,
         'place': place.name,
         'items': items.map((i) => i.toJson()).toList(),
+        if (hr.isNotEmpty) 'hr': hr,
       };
 
   factory Session.fromJson(Map<String, dynamic> j) => Session(
@@ -258,6 +270,7 @@ class Session {
         items: (j['items'] as List)
             .map((i) => ExerciseLog.fromJson(i as Map<String, dynamic>))
             .toList(),
+        hr: (j['hr'] as List?)?.cast<int>(),
       );
 }
 

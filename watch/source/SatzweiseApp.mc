@@ -67,6 +67,10 @@ class SatzweiseApp extends Application.AppBase {
     private var _fWeight as FitContributor.Field? = null;
     private var _timer as Timer.Timer? = null;
     private var _recStart as Number = 0;
+    // Puls fürs Handy: alle 10 s ein Wert, gebündelt einmal pro Minute.
+    private var _hrStart as Number = 0;
+    private var _hr as Array<Number> = [] as Array<Number>;
+    private var _hrNext as Number = 0;
 
     function initialize() {
         AppBase.initialize();
@@ -177,6 +181,11 @@ class SatzweiseApp extends Application.AppBase {
         _sendGen += 1;
         var q = queue[0];
         Communications.transmit({"a" => q["a"], "n" => q["n"], "sid" => _sid, "ts" => now()}, null, new SendListener(self, _sendGen));
+    }
+
+    // Kurze Sendungen (z. B. der Puls jede Minute) nicht anzeigen.
+    function sendingSlow() as Boolean {
+        return sending && now() - _sendingSince >= 3;
     }
 
     function sentBy(gen as Number, ok as Boolean) as Void {
@@ -317,6 +326,7 @@ class SatzweiseApp extends Application.AppBase {
                 Attention.playTone(Attention.TONE_ALARM);
             }
         }
+        sampleHeartRate();
         // Keine Antwort auf die Sendung: als gescheitert werten, sonst hängt
         // die Uhr für immer bei „sendet …“.
         if (sending && now() - _sendingSince > 20) {
@@ -373,6 +383,48 @@ class SatzweiseApp extends Application.AppBase {
         }
     }
 
+    // Puls alle 10 s merken und einmal pro Minute ans Handy schicken (über
+    // die Warteschlange, also auch nachgeschickt, wenn das Handy weg war).
+    function sampleHeartRate() as Void {
+        if (session == null || demoMode) {
+            return;
+        }
+        var t = now();
+        if (t < _hrNext) {
+            return;
+        }
+        _hrNext = t + 10;
+        if (_hr.size() == 0) {
+            _hrStart = t;
+        }
+        var v = heartRate();
+        _hr.add(v == null ? 0 : v);
+        if (_hr.size() >= 6) {
+            sendHeartRate();
+        }
+    }
+
+    function sendHeartRate() as Void {
+        if (_hr.size() == 0) {
+            return;
+        }
+        var s = "hr:" + _hrStart.format("%d") + ":10:";
+        for (var i = 0; i < _hr.size(); i++) {
+            s += (i > 0 ? "," : "") + _hr[i].format("%d");
+        }
+        _hr = [] as Array<Number>;
+        // Nicht unbegrenzt sammeln, wenn das Handy lange weg ist.
+        var n = 0;
+        for (var i = 0; i < queue.size(); i++) {
+            if ((queue[i]["a"] as String).find("hr:") == 0) {
+                n += 1;
+            }
+        }
+        if (n < 90) {
+            transmit(s);
+        }
+    }
+
     // Das Textfeld fasst 32 Byte. Umlaute brauchen 2 Byte, deshalb nach
     // Bytes kürzen, nicht nach Zeichen (sonst Absturz bei langen Namen).
     static function fitText(name as String) as String {
@@ -412,6 +464,9 @@ class SatzweiseApp extends Application.AppBase {
     function endRecording(save as Boolean) as Void {
         if (session == null) {
             return;
+        }
+        if (save) {
+            sendHeartRate();
         }
         if (session.isRecording()) {
             session.stop();

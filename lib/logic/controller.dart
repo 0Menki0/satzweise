@@ -392,7 +392,8 @@ class AppController extends ChangeNotifier {
     final rec = recommend(exercise(w.exercise!), w.sets, r);
     final done = w.sets.where((s) => s.done).map((s) => s.copy()).toList();
     final log = ExerciseLog(exercise: w.exercise!, sets: done, machine: w.machine, note: w.note, rating: r)
-      ..nextWeight = rec.weight;
+      ..nextWeight = rec.weight
+      ..warmupStart = w.warmupStartedAt;
     _snap('Rückmeldung „${r.label}“');
     exercise(w.exercise!).nextWeight = rec.weight;
     w
@@ -432,6 +433,7 @@ class AppController extends ChangeNotifier {
       day: w.day,
       place: w.place,
       items: w.items.map((i) => i.copy()).toList(),
+      hr: [...w.hr],
     ));
     workout = null;
     lastEnd = 'saved';
@@ -512,6 +514,43 @@ class AppController extends ChangeNotifier {
   void toggleHome(String name) {
     final e = exercise(name);
     e.home = !e.home;
+    _changed();
+  }
+
+  /// Pulswerte von der Uhr: ab [t0] (Unix-Sekunden) alle [step] s ein Wert,
+  /// 0 = kein Messwert. Kommen sie erst nach dem Speichern an, gehören sie
+  /// zum eben gespeicherten Training.
+  void addHeartRate(int t0, int step, List<int> values) {
+    final w = workout;
+    DateTime start;
+    List<int> target;
+    int? maxSec;
+    if (w != null) {
+      start = w.startedAt;
+      target = w.hr;
+    } else {
+      final t = DateTime.fromMillisecondsSinceEpoch(t0 * 1000);
+      final s = sessions.reversed
+          .where((x) => !t.isBefore(x.start.subtract(const Duration(minutes: 1))) &&
+              t.isBefore(x.start.add(Duration(seconds: x.durationSec + 600))))
+          .firstOrNull;
+      if (s == null) return;
+      start = s.start;
+      target = s.hr;
+      maxSec = s.durationSec;
+    }
+    final base = t0 - start.millisecondsSinceEpoch ~/ 1000;
+    final seen = {for (var i = 0; i < target.length; i += 2) target[i]};
+    for (var i = 0; i < values.length; i++) {
+      final sec = base + i * step, v = values[i];
+      if (v <= 0 || v > 250 || sec < 0 || (maxSec != null && sec > maxSec) || seen.contains(sec)) continue;
+      target..add(sec)..add(v);
+    }
+    // Nach Zeit sortiert halten (Nachgeschicktes kann später ankommen).
+    final pairs = [for (var i = 0; i < target.length; i += 2) (target[i], target[i + 1])]..sort((a, b) => a.$1.compareTo(b.$1));
+    target
+      ..clear()
+      ..addAll([for (final p in pairs) ...[p.$1, p.$2]]);
     _changed();
   }
 
