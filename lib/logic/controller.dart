@@ -210,10 +210,28 @@ class AppController extends ChangeNotifier {
 
   void cancelWorkout() {
     _snap('Training abgebrochen');
+    // Verworfenes Training zählt nicht: Gewichtsvorgaben wieder vom letzten
+    // gespeicherten Training.
+    for (final it in workout?.items ?? const <ExerciseLog>[]) {
+      tryExercise(it.exercise)?.nextWeight = lastLog(sessions, it.exercise)?.log.nextWeight;
+    }
     workout = null;
     lastEnd = 'cancelled';
+    askDiscard = false;
     _changed();
   }
+
+  /// Sperrbildschirm/Uhr: „Verwerfen“ fragt erst nach (dort gibt es keinen
+  /// Dialog, deshalb als Zwischenschritt).
+  bool askDiscard = false;
+
+  void setAskDiscard(bool v) {
+    askDiscard = v;
+    _changed();
+  }
+
+  /// Kürzer als das wird ein Training nicht gespeichert (versehentlich gestartet).
+  static const minSaveSec = 60;
 
   /// Übung gewählt: Aufwärmen beginnt, der erste Satz ist geplant.
   void pickExercise(String name) {
@@ -232,6 +250,8 @@ class AppController extends ChangeNotifier {
       ..restEndsAt = null
       ..machine = e.machine
       ..note = e.note
+      // Pause wie beim letzten Mal bei dieser Übung, sonst Standard.
+      ..restSec = e.restSec ?? settings.restSec
       ..lastMachine = last?.machine ?? ''
       ..rating = null;
     restFinishedAt = null;
@@ -337,6 +357,8 @@ class AppController extends ChangeNotifier {
   void adjustRest(int deltaSec) {
     final w = workout!;
     w.restSec = (w.restSec + deltaSec).clamp(15, 600);
+    // Fürs nächste Mal bei dieser Übung merken.
+    if (w.exercise != null) tryExercise(w.exercise!)?.restSec = w.restSec;
     if (w.resting(now)) {
       final end = w.restEndsAt!.add(Duration(seconds: deltaSec));
       w.restEndsAt = end.isBefore(now) ? now : end;
@@ -393,8 +415,14 @@ class AppController extends ChangeNotifier {
     _changed();
   }
 
-  void saveWorkout() {
+  /// Speichert das Training; unter [minSaveSec] wird es verworfen (false).
+  bool saveWorkout() {
     final w = workout!;
+    askDiscard = false;
+    if (w.elapsedSec(now) < minSaveSec) {
+      cancelWorkout();
+      return false;
+    }
     _snap('Training gespeichert');
     sessions.add(Session(
       id: w.startedAt.microsecondsSinceEpoch.toRadixString(36),
@@ -408,6 +436,7 @@ class AppController extends ChangeNotifier {
     workout = null;
     lastEnd = 'saved';
     _changed();
+    return true;
   }
 
   /// Löscht ein gespeichertes Training. Die Gewichtsvorgabe fürs nächste Mal
@@ -483,6 +512,12 @@ class AppController extends ChangeNotifier {
   void toggleHome(String name) {
     final e = exercise(name);
     e.home = !e.home;
+    _changed();
+  }
+
+  /// Piktogramm einer Übung ändern; null = automatisch nach Name/Muskelgruppe.
+  void setPictogram(String name, String? kind) {
+    tryExercise(name)?.pictogram = kind;
     _changed();
   }
 

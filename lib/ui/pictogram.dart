@@ -89,6 +89,26 @@ final Map<String, List<_Op>> _pictograms = {
   'legraise': [_l(4, 40, 44, 40, _eq), _hd(8, 35), _l(11, 37, 26, 37), _l(26, 37, 34, 14), _l(12, 38, 20, 39)],
   'seatrow': [_l(6, 35, 22, 35, _eq), _l(40, 28, 40, 42, _eq), _l(30, 22, 42, 23, _eq), _hd(15, 13), _l(15, 17, 16, 34), _l(16, 34, 28, 32),
     _l(28, 32, 38, 38), _l(15, 20, 22, 25), _l(22, 25, 30, 22)],
+  // Rückenstrecker am Gerät (45°-Bank): Hüfte auf dem Polster, Oberkörper nach vorn.
+  'hyperext': [_l(18, 33, 30, 33, _eq), _l(24, 33, 24, 44, _eq), _l(36, 39, 40, 44, _eq), _hd(8, 31), _l(12, 31, 26, 30),
+    _l(26, 30, 38, 39), _l(16, 31, 17, 24), _l(17, 24, 21, 27)],
+  // Außenrotation am Kabel: Oberarm am Körper, Unterarm dreht nach außen.
+  'extrot': [_l(42, 10, 42, 32, _eq), _l(42, 20, 31, 20, _eq), _hd(18, 8), _l(18, 12, 18, 28), ..._legs(18, 28), _l(18, 14, 20, 22),
+    _l(20, 22, 30, 20), _q(22, 27, 31, 28, 32, 24)],
+  'shrug': [_hd(24, 6), _l(24, 10, 24, 28), ..._legs(24, 28), _l(17, 11, 31, 11), _l(17, 11, 16, 24), _l(31, 11, 32, 24),
+    _l(16, 24, 16, 30, _eq), _l(32, 24, 32, 30, _eq), _l(13, 24, 19, 24, _K.plate), _l(29, 24, 35, 24, _K.plate)],
+  'plank': [_l(4, 40, 44, 40, _eq), _hd(10, 27), _l(13, 29, 41, 37), _l(15, 31, 15, 39), _l(15, 39, 21, 39)],
+  'revfly': [_hd(12, 14), _l(15, 16, 30, 22), _l(30, 22, 27, 41), _l(30, 22, 33, 41), _l(19, 18, 11, 25), _l(22, 19, 30, 27),
+    ..._db(9, 26), ..._db(32, 28)],
+  'pullover': [_l(10, 32, 34, 32, _eq), _l(14, 32, 14, 42, _eq), _l(30, 32, 30, 42, _eq), _hd(33, 27), _l(12, 28, 30, 28),
+    _l(12, 28, 6, 34), _l(6, 34, 6, 41), _l(29, 27, 41, 20), ..._db(43, 19)],
+  'kickback': [_l(6, 30, 22, 30, _eq), _l(9, 30, 9, 41, _eq), _hd(12, 13), _l(15, 15, 30, 21), _l(30, 21, 28, 41), _l(30, 21, 34, 41),
+    _l(16, 16, 15, 29), _l(21, 18, 27, 22), _l(27, 22, 37, 21), ..._db(39, 21)],
+  'front': [_hd(18, 8), _l(18, 12, 18, 28), ..._legs(18, 28), _l(18, 14, 34, 14), ..._db(37, 14)],
+  'adduct': [_l(14, 28, 34, 28, _eq), _l(24, 28, 24, 42, _eq), _hd(24, 7), _l(24, 11, 24, 26), _l(24, 26, 11, 36), _l(24, 26, 37, 36),
+    _ring(10, 37, 2.6), _ring(38, 37, 2.6), _l(24, 14, 17, 22), _l(24, 14, 31, 22)],
+  'twist': [_l(4, 40, 44, 40, _eq), _hd(17, 15), _l(19, 19, 25, 35), _l(25, 35, 33, 28), _l(33, 28, 40, 33), _l(21, 22, 30, 21),
+    _ring(33, 21, 3.2, _K.plate)],
 };
 
 const pictogramNames = {
@@ -98,7 +118,9 @@ const pictogramNames = {
   'fly': 'Butterfly', 'crunch': 'Crunch', 'hip': 'Hip Thrust', 'dips': 'Dips', 'face': 'Face Pull', 'pallof': 'Pallof',
   'seatrow': 'Rudern sitzend', 'pushup': 'Liegestütz', 'pike': 'Pike-Liegestütz', 'invrow': 'Tischrudern',
   'superman': 'Superman', 'airsquat': 'Kniebeuge ohne Gewicht', 'bridge': 'Glute Bridge', 'situp': 'Crunch am Boden',
-  'legraise': 'Beinheben',
+  'legraise': 'Beinheben', 'hyperext': 'Hyperextensions', 'extrot': 'Außenrotation Schulter', 'shrug': 'Shrugs',
+  'plank': 'Unterarmstütz', 'revfly': 'Reverse Fly vorgebeugt', 'pullover': 'Pullover', 'kickback': 'Trizeps-Kickback',
+  'front': 'Frontheben', 'adduct': 'Adduktoren/Abduktoren', 'twist': 'Russian Twist',
 };
 
 const _byName = {
@@ -107,7 +129,7 @@ const _byName = {
   'Klimmzüge mit Gewicht': 'pullup', 'Rudern Kabel sitzend': 'seatrow', 'Kniebeuge': 'squat', 'Beinpresse': 'legpress',
   'Rumänisches Kreuzheben': 'dead', 'Beinstrecker': 'legext', 'Beinbeuger': 'legcurl', 'Ausfallschritte Kurzhantel': 'lunge',
   'Hip Thrust': 'hip', 'Wadenheben': 'calf', 'Schulterdrücken': 'press', 'Military Press': 'press', 'Seitheben': 'lateral',
-  'Face Pulls': 'face', 'Reverse Butterfly': 'lateral', 'Bizepscurls': 'curl', 'Hammercurls': 'curl', 'Trizepsdrücken': 'push',
+  'Face Pulls': 'face', 'Reverse Butterfly': 'revfly', 'Bizepscurls': 'curl', 'Hammercurls': 'curl', 'Trizepsdrücken': 'push',
   'French Press': 'press', 'Kabel-Crunch': 'crunch', 'Pallof Press': 'pallof', 'Bauchmaschine': 'crunch',
 };
 
@@ -116,8 +138,29 @@ const _byGroup = {
   MuscleGroup.schultern: 'press', MuscleGroup.arme: 'curl', MuscleGroup.rumpf: 'crunch',
 };
 
-String pictogramFor(Exercise? e, String name) =>
-    e?.pictogram ?? _byName[name] ?? (e == null ? 'press' : _byGroup[e.group]!);
+/// Stichwörter im Namen (auch für eigene Übungen), erstes passendes gewinnt.
+const _byWord = [
+  ('hyperext', 'hyperext'), ('rückenstreck', 'hyperext'), ('außenrot', 'extrot'), ('aussenrot', 'extrot'),
+  ('rotation', 'extrot'), ('face pull', 'face'), ('facepull', 'face'), ('shrug', 'shrug'), ('plank', 'plank'),
+  ('unterarmstütz', 'plank'), ('reverse', 'revfly'), ('pullover', 'pullover'), ('gestreckten', 'pullover'),
+  ('kickback', 'kickback'), ('frontheben', 'front'), ('adduk', 'adduct'), ('abduk', 'adduct'), ('twist', 'twist'),
+  ('seitheben', 'lateral'), ('butterfly', 'fly'), ('crossover', 'fly'), ('latzug', 'pulldown'), ('klimmz', 'pullup'),
+  ('rudern', 'row'), ('bankdr', 'bench'), ('kniebeuge', 'squat'), ('squat', 'squat'), ('kreuzheben', 'dead'),
+  ('beinpresse', 'legpress'), ('beinstreck', 'legext'), ('beinbeug', 'legcurl'), ('ausfall', 'lunge'), ('wade', 'calf'),
+  ('curl', 'curl'), ('trizeps', 'push'), ('dips', 'dips'), ('crunch', 'crunch'), ('liegest', 'pushup'),
+  ('hip thrust', 'hip'), ('bridge', 'bridge'), ('schulterdr', 'press'),
+];
+
+String pictogramFor(Exercise? e, String name) {
+  if (e?.pictogram != null) return e!.pictogram!;
+  final n = _byName[name];
+  if (n != null) return n;
+  final low = name.toLowerCase();
+  for (final (w, k) in _byWord) {
+    if (low.contains(w)) return k;
+  }
+  return e == null ? 'press' : _byGroup[e.group]!;
+}
 
 class Pictogram extends StatelessWidget {
   const Pictogram({super.key, required this.kind, this.size = 44, this.dark = false});

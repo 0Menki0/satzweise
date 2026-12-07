@@ -140,19 +140,19 @@ object WatchBridge {
             }
             if (action == "hello") return@post
             pending.add(action)
-            if (action.startsWith("go:")) askToOpen()
+            askToOpen(action.startsWith("go:"))
         }
     }
 
     /** Training auf der Uhr gestartet, Handy-App zu: Hinweis zum Öffnen.
      *  (Android lässt Apps aus dem Hintergrund nicht selbst nach vorne.) */
-    private fun askToOpen() {
+    private fun askToOpen(start: Boolean) {
         val ctx = appContext ?: return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(WAKE_CHANNEL) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(WAKE_CHANNEL, "Start von der Uhr", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Wenn auf der Uhr ein Training beginnt und Satzweise zu ist"
+                    description = "Wenn die Uhr etwas schickt und Satzweise auf dem Handy zu ist"
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
             )
@@ -165,7 +165,7 @@ object WatchBridge {
         @Suppress("DEPRECATION")
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, WAKE_CHANNEL) else Notification.Builder(ctx)
         val n = b.setSmallIcon(R.drawable.ic_stat_workout)
-            .setContentTitle("Training auf der Uhr gestartet")
+            .setContentTitle(if (start) "Training auf der Uhr gestartet" else "Training läuft auf der Uhr")
             .setContentText("Tippen, um Satzweise auf dem Handy zu öffnen")
             .setContentIntent(open)
             .setAutoCancel(true)

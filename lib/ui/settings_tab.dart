@@ -128,7 +128,12 @@ class _ExerciseRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: col.line))),
       child: Row(children: [
-        Pictogram(kind: pictogramFor(e, e.name)),
+        // Antippen: anderes Piktogramm wählen.
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _pickPictogram(context, c, e),
+          child: Tooltip(message: 'Piktogramm ändern', child: Pictogram(kind: pictogramFor(e, e.name))),
+        ),
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -167,6 +172,48 @@ class _ExerciseRow extends StatelessWidget {
       ]),
     );
   }
+}
+
+Future<void> _pickPictogram(BuildContext context, AppController c, Exercise e) async {
+  final picked = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Piktogramm für ${e.name}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 12),
+          Wrap(spacing: 10, runSpacing: 12, children: [
+            for (final p in ['', ...pictogramNames.keys])
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => Navigator.pop(ctx, p),
+                child: SizedBox(
+                  width: 72,
+                  child: Column(children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                            color: (p.isEmpty ? e.pictogram == null : e.pictogram == p) ? AppColors.red : Colors.transparent,
+                            width: 2),
+                      ),
+                      child: Pictogram(kind: p.isEmpty ? pictogramFor(Exercise(name: e.name, group: e.group, repMin: 1, repMax: 1, step: 1, startWeight: 0), e.name) : p, size: 52),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(p.isEmpty ? 'Automatisch' : pictogramNames[p]!,
+                        textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 11)),
+                  ]),
+                ),
+              ),
+          ]),
+        ]),
+      ),
+    ),
+  );
+  if (picked != null) c.setPictogram(e.name, picked.isEmpty ? null : picked);
 }
 
 class _CreateExercisePage extends StatefulWidget {
@@ -215,11 +262,15 @@ class _CreateExercisePageState extends State<_CreateExercisePage> {
   Widget build(BuildContext context) {
     InputDecoration d(String l, [String? h]) => InputDecoration(labelText: l, hintText: h, border: const OutlineInputBorder());
     final numbers = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))];
-    final preview = pictogram ?? pictogramFor(Exercise(name: '', group: group, repMin: 1, repMax: 1, step: 1, startWeight: 0), '');
+    final preview = pictogram ?? pictogramFor(Exercise(name: name.text, group: group, repMin: 1, repMax: 1, step: 1, startWeight: 0), name.text);
     return Scaffold(
       appBar: AppBar(title: const Text('Eigene Übung')),
       body: ListView(padding: const EdgeInsets.all(18), children: [
-        TextField(controller: name, autofocus: widget.initialName.isEmpty, decoration: d('Name')),
+        TextField(
+            controller: name,
+            autofocus: widget.initialName.isEmpty,
+            decoration: d('Name'),
+            onChanged: (_) => setState(() {})),
         const SizedBox(height: 12),
         DropdownButtonFormField<MuscleGroup>(
           initialValue: group,

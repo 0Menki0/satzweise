@@ -3,6 +3,7 @@ import 'package:satzweise/data/models.dart';
 import 'package:satzweise/data/store.dart';
 import 'package:satzweise/logic/controller.dart';
 import 'package:satzweise/logic/workout.dart';
+import 'package:satzweise/platform/lock_screen.dart';
 
 void main() {
   late DateTime t;
@@ -85,9 +86,12 @@ void main() {
     expect(c.exercise('Kniebeuge').nextWeight, 52.5);
     expect(w.recommendationReason, contains('Kniebeuge: nächstes Mal 52,5 kg'));
 
+    pass(120);
+
     c.finishWorkout();
     pass(600);
     final total = c.workout!.elapsedSec(c.now);
+    pass(120);
     c.saveWorkout();
     expect(c.sessions.single.durationSec, total);
     expect(c.sessions.single.items.single.sets.map((s) => s.reps), [7, 7, 7]);
@@ -131,7 +135,9 @@ void main() {
 
     oneSet(end: true);
     c.rate(Rating.passend);
+    pass(120);
     c.finishWorkout();
+    pass(120);
     c.saveWorkout();
     expect(c.sessions, hasLength(1));
     c.undo();
@@ -145,10 +151,11 @@ void main() {
   test('Pausenzeit: Standard aus Einstellungen, im Training ±15 s', () {
     c.setDefaultRest(120);
     c.startWorkout('torso');
+    c.pickExercise('Bankdrücken');
+    expect(c.workout!.restSec, 120);
     c.adjustRest(-15);
     expect(c.workout!.restSec, 105);
     expect(c.settings.restSec, 120);
-    c.pickExercise('Bankdrücken');
     c.startSet();
     c.completeSet();
     expect(c.workout!.restRemaining(c.now), 105);
@@ -225,7 +232,9 @@ void main() {
     c.endExercise();
     c.rate(Rating.passend);
     expect(c.workout!.items.single.sets.map((s) => s.reps), [8, 7, 6, 6]);
+    pass(120);
     c.finishWorkout();
+    pass(120);
     c.saveWorkout();
 
     c.startWorkout('torso');
@@ -251,8 +260,10 @@ void main() {
       c.pickExercise('Bankdrücken');
       oneSet(end: true);
       c.rate(r);
+      pass(120);
       c.finishWorkout();
       pass(60);
+      pass(120);
       c.saveWorkout();
       pass(3600);
     }
@@ -276,7 +287,9 @@ void main() {
     c.pickExercise('Liegestütze');
     oneSet(end: true);
     c.rate(Rating.passend);
+    pass(120);
     c.finishWorkout();
+    pass(120);
     c.saveWorkout();
     expect(c.sessions.single.place, Place.home);
   });
@@ -352,7 +365,9 @@ void main() {
     c.pickExercise('Bankdrücken');
     oneSet(end: true);
     c.rate(Rating.leicht);
+    pass(120);
     c.finishWorkout();
+    pass(120);
     c.saveWorkout();
     final before = c.exercise('Bankdrücken').nextWeight;
     final gone = c.deleteSession(c.sessions.single.id)!;
@@ -371,7 +386,9 @@ void main() {
     c.completeSet();
     c.endExercise();
     c.rate(Rating.passend);
+    pass(120);
     c.finishWorkout();
+    pass(120);
     c.saveWorkout();
     final id = c.sessions.single.id;
     expect(c.sessions.single.items.single.sets, hasLength(2));
@@ -379,5 +396,47 @@ void main() {
     expect(c.sessions.single.items.single.sets, hasLength(1));
     c.deleteSetFromSession(id, 0, 0);
     expect(c.sessions, isEmpty, reason: 'ohne Sätze bleibt nichts übrig');
+  });
+
+  test('Pause wird pro Übung fürs nächste Mal gemerkt', () {
+    c.startWorkout('torso');
+    c.pickExercise('Bankdrücken');
+    expect(c.workout!.restSec, 90);
+    c.adjustRest(30);
+    c.pickExercise('Latzug');
+    expect(c.workout!.restSec, 90, reason: 'andere Übung: Standard');
+    c.pickExercise('Bankdrücken');
+    expect(c.workout!.restSec, 120);
+  });
+
+  test('unter 1 Minute wird nicht gespeichert', () {
+    c.startWorkout('torso');
+    c.pickExercise('Bankdrücken');
+    oneSet(end: true);
+    c.rate(Rating.leicht);
+    c.finishWorkout();
+    expect(c.saveWorkout(), isFalse);
+    expect(c.sessions, isEmpty);
+    expect(c.lastEnd, 'cancelled');
+    expect(c.exercise('Bankdrücken').nextWeight, isNull, reason: 'verworfen zählt nicht');
+  });
+
+  test('Verwerfen fragt auf Sperrbildschirm und Uhr nach', () {
+    c.startWorkout('torso');
+    c.pickExercise('Bankdrücken');
+    oneSet(end: true);
+    c.rate(Rating.passend);
+    pass(600);
+    pass(120);
+    c.finishWorkout();
+    runLockAction(c, 'discard');
+    expect(lockContent(c)!.title, 'Wirklich verwerfen?');
+    runLockAction(c, 'discardNo');
+    expect(c.workout, isNotNull);
+    runLockAction(c, 'discard');
+    runLockAction(c, 'discardYes');
+    expect(c.workout, isNull);
+    expect(c.sessions, isEmpty);
+    expect(c.lastEnd, 'cancelled');
   });
 }

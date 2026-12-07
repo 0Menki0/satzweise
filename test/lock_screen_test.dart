@@ -81,8 +81,10 @@ void main() {
     expect(c.workout!.phase, Phase.next);
     expect(l().text, contains('nächstes Mal'));
     expect(l().wide!.id, 'finish');
+    t = t.add(const Duration(minutes: 5));
     runLockAction(c, 'finish');
-    expect(rows().single, ['undo', 'save']);
+    expect(rows().single, ['undo', 'discard', 'save']);
+    t = t.add(const Duration(minutes: 5));
     runLockAction(c, 'save');
     expect(c.sessions, hasLength(1));
     expect(lockContent(c), isNull);

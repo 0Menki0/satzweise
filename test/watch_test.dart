@@ -64,7 +64,9 @@ void main() {
     b.handle('done');
     b.handle('end');
     b.handle('rate:passend');
+    t = t.add(const Duration(minutes: 5));
     b.handle('finish');
+    t = t.add(const Duration(minutes: 5));
     b.handle('save');
     await pumpEventQueue();
     expect(c.sessions.single.items.single.sets, hasLength(2));

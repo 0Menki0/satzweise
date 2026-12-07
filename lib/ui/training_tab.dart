@@ -650,7 +650,38 @@ class _SummaryView extends StatelessWidget {
       Hint(Text('Garmin: Mit der Uhren-App landet dieses Training als Aktivität „$dn“ in Garmin Connect '
           'und weiter in Strava.')),
       const SizedBox(height: 12),
-      FilledButton(onPressed: c.saveWorkout, child: const Text('Speichern')),
+      FilledButton(
+        onPressed: () {
+          if (!c.saveWorkout()) {
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Kürzer als 1 Minute, deshalb nicht gespeichert')));
+          }
+        },
+        child: const Text('Speichern'),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton(
+        onPressed: () async {
+          final ok = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Wirklich verwerfen?'),
+              content: const Text('Das Training wird nicht gespeichert und zählt nicht für die Gewichte beim nächsten Mal. '
+                  'Gleich danach lässt es sich mit „Zurück“ noch zurückholen.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+                FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Verwerfen'),
+                ),
+              ],
+            ),
+          );
+          if (ok == true && c.workout != null) c.cancelWorkout();
+        },
+        child: const Text('Verwerfen'),
+      ),
     ]);
   }
 }

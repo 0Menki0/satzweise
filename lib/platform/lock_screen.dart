@@ -132,9 +132,14 @@ LockContent? lockContent(AppController c) {
       );
     case Phase.summary:
       final m = c.summary();
+      if (c.askDiscard) {
+        return simple('Wirklich verwerfen?', 'Das Training wird nicht gespeichert.', const [
+          [LockAction('discardNo', 'Nein'), LockAction('discardYes', 'Ja, verwerfen', primary: true)],
+        ]);
+      }
       return simple('${dayById(w.day).name} fertig: ${m.title}', '${clock(w.elapsedSec(now))} · ${kg(m.volume)} · ${m.setCount} Sätze',
           const [
-            [_undo, LockAction('save', 'Speichern', primary: true)],
+            [_undo, LockAction('discard', 'Verwerfen'), LockAction('save', 'Speichern', primary: true)],
           ]);
   }
 }
@@ -182,6 +187,12 @@ void runLockAction(AppController c, String id) {
       c.cancelWorkout();
     case 'save':
       c.saveWorkout();
+    case 'discard':
+      c.setAskDiscard(true);
+    case 'discardNo':
+      c.setAskDiscard(false);
+    case 'discardYes':
+      c.cancelWorkout();
     default:
       if (id.startsWith('rate:')) c.rate(Rating.values.byName(id.substring(5)));
       if (id.startsWith('pick:')) c.pickExercise(id.substring(5));

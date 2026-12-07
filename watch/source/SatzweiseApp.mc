@@ -44,6 +44,12 @@ class SatzweiseApp extends Application.AppBase {
     // Zuletzt Nachricht vom Handy (für das Beenden eines verwaisten Trainings).
     var lastPhone as Number = 0;
     var sending as Boolean = false;
+    // Seit wann die aktuelle Sendung unterwegs ist. Antwortet Garmin Connect
+    // nicht (z. B. Handy startet neu), gilt sie nach 20 s als gescheitert.
+    private var _sendingSince as Number = 0;
+    // Nummer der Sendung: eine verspätete Antwort auf eine abgelaufene
+    // Sendung darf nicht den nächsten Eintrag aus der Liste nehmen.
+    private var _sendGen as Number = 0;
     var connected as Boolean = false;
     var session as ActivityRecording.Session? = null;
     var restFinishedAt as Number = 0;
@@ -60,6 +66,7 @@ class SatzweiseApp extends Application.AppBase {
     private var _fReps as FitContributor.Field? = null;
     private var _fWeight as FitContributor.Field? = null;
     private var _timer as Timer.Timer? = null;
+    private var _recStart as Number = 0;
 
     function initialize() {
         AppBase.initialize();
@@ -166,8 +173,16 @@ class SatzweiseApp extends Application.AppBase {
             return;
         }
         sending = true;
+        _sendingSince = now();
+        _sendGen += 1;
         var q = queue[0];
-        Communications.transmit({"a" => q["a"], "n" => q["n"], "sid" => _sid, "ts" => now()}, null, new SendListener(self));
+        Communications.transmit({"a" => q["a"], "n" => q["n"], "sid" => _sid, "ts" => now()}, null, new SendListener(self, _sendGen));
+    }
+
+    function sentBy(gen as Number, ok as Boolean) as Void {
+        if (gen == _sendGen && sending) {
+            sent(ok);
+        }
     }
 
     function sent(ok as Boolean) as Void {
@@ -210,6 +225,10 @@ class SatzweiseApp extends Application.AppBase {
         }
         if (id.equals("save")) {
             endRecording(true);
+            return;
+        }
+        if (id.equals("discardYes")) {
+            endRecording(false);
             return;
         }
         var set = s["set"];
@@ -298,6 +317,11 @@ class SatzweiseApp extends Application.AppBase {
                 Attention.playTone(Attention.TONE_ALARM);
             }
         }
+        // Keine Antwort auf die Sendung: als gescheitert werten, sonst hängt
+        // die Uhr für immer bei „sendet …“.
+        if (sending && now() - _sendingSince > 20) {
+            sent(false);
+        }
         // Ohne Verbindung mit wachsendem Abstand neu versuchen, sonst kostet
         // das ständige Funken Akku.
         if (queue.size() > 0 && !sending && now() >= _retryAt) {
@@ -336,12 +360,27 @@ class SatzweiseApp extends Application.AppBase {
         if (session == null) {
             return;
         }
-        if (_fExercise != null) {
-            _fExercise.setData(name.length() > 31 ? name.substring(0, 31) : name);
-            _fReps.setData(reps);
-            _fWeight.setData(weight);
+        // Ein Fehler hier darf nie das Training abbrechen.
+        try {
+            if (_fExercise != null) {
+                _fExercise.setData(fitText(name));
+                _fReps.setData(reps < 0 ? 0 : (reps > 65000 ? 65000 : reps));
+                _fWeight.setData(weight);
+            }
+            session.addLap();
+        } catch (e) {
+            System.println("Runde: " + e.getErrorMessage());
         }
-        session.addLap();
+    }
+
+    // Das Textfeld fasst 32 Byte. Umlaute brauchen 2 Byte, deshalb nach
+    // Bytes kürzen, nicht nach Zeichen (sonst Absturz bei langen Namen).
+    static function fitText(name as String) as String {
+        var t = name;
+        while (t.length() > 0 && t.toUtf8Array().size() > 31) {
+            t = t.substring(0, t.length() - 1);
+        }
+        return t;
     }
 
     function startRecording() as Void {
@@ -367,6 +406,7 @@ class SatzweiseApp extends Application.AppBase {
             _fWeight.setData(0.0);
         }
         session.start();
+        _recStart = now();
     }
 
     function endRecording(save as Boolean) as Void {
@@ -376,7 +416,8 @@ class SatzweiseApp extends Application.AppBase {
         if (session.isRecording()) {
             session.stop();
         }
-        if (save) {
+        // Unter 1 Minute: versehentlich gestartet, nicht in Garmin Connect.
+        if (save && now() - _recStart >= 60) {
             session.save();
         } else {
             session.discard();
@@ -454,18 +495,20 @@ class HelloListener extends Communications.ConnectionListener {
 
 class SendListener extends Communications.ConnectionListener {
     private var _app as SatzweiseApp;
+    private var _gen as Number;
 
-    function initialize(app as SatzweiseApp) {
+    function initialize(app as SatzweiseApp, gen as Number) {
         ConnectionListener.initialize();
         _app = app;
+        _gen = gen;
     }
 
     function onComplete() as Void {
-        _app.sent(true);
+        _app.sentBy(_gen, true);
     }
 
     function onError() as Void {
-        _app.sent(false);
+        _app.sentBy(_gen, false);
     }
 }
 

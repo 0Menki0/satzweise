@@ -13,7 +13,8 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
-    final c = AppController(store: MemoryStore());
+    var t = DateTime(2026, 12, 7, 17);
+    final c = AppController(store: MemoryStore(), now: () => t);
     await c.load();
     await tester.pumpWidget(SatzweiseApp(c: c));
     await tester.pump();
@@ -49,6 +50,7 @@ void main() {
     expect(find.textContaining('nächstes Mal 42,5 kg'), findsOneWidget);
     expect(find.text('Als Nächstes?'), findsOneWidget);
 
+    t = t.add(const Duration(minutes: 20));
     await tester.ensureVisible(find.text('Training beenden'));
     await tester.pump();
     await tester.tap(find.text('Training beenden'));

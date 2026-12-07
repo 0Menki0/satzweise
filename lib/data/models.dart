@@ -50,7 +50,11 @@ class Exercise {
     this.nextWeight,
     this.bodyweight = false,
     this.home = false,
+    this.restSec,
   });
+
+  /// Zuletzt gewählte Pause für diese Übung; null = Standard.
+  int? restSec;
 
   final String name;
   MuscleGroup group;
@@ -99,6 +103,7 @@ class Exercise {
         if (nextWeight != null) 'nextWeight': nextWeight,
         'bodyweight': bodyweight,
         'home': home,
+        if (restSec != null) 'restSec': restSec,
       };
 
   factory Exercise.fromJson(Map<String, dynamic> j) => Exercise(
@@ -116,6 +121,7 @@ class Exercise {
         nextWeight: (j['nextWeight'] as num?)?.toDouble(),
         bodyweight: j['bodyweight'] as bool? ?? false,
         home: j['home'] as bool? ?? false,
+              restSec: j['restSec'] as int?,
       );
 }
 
