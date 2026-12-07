@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +11,10 @@ import 'theme.dart';
 import 'widgets.dart';
 import '../logic/muscles.dart';
 import 'muscle_map.dart';
+import 'session_page.dart';
+import 'balance_view.dart';
+
+enum _View { sessions, exercises, muscles }
 
 class HistoryTab extends StatefulWidget {
   const HistoryTab({super.key, required this.c});
@@ -22,9 +25,8 @@ class HistoryTab extends StatefulWidget {
 }
 
 class _HistoryTabState extends State<HistoryTab> {
-  bool sessionsView = true;
+  _View view = _View.sessions;
   String dayFilter = 'all';
-  String? open;
   Set<String> picked = {};
   String machine = 'all';
 
@@ -34,19 +36,25 @@ class _HistoryTabState extends State<HistoryTab> {
     return ListView(padding: const EdgeInsets.fromLTRB(18, 8, 18, 24), children: [
       Text('Verlauf', style: display(context, 30)),
       const SizedBox(height: 10),
-      SegmentedButton<bool>(
-        segments: const [ButtonSegment(value: true, label: Text('Einheiten')), ButtonSegment(value: false, label: Text('Übungen'))],
-        selected: {sessionsView},
+      SegmentedButton<_View>(
+        segments: const [
+          ButtonSegment(value: _View.sessions, label: Text('Einheiten')),
+          ButtonSegment(value: _View.exercises, label: Text('Übungen')),
+          ButtonSegment(value: _View.muscles, label: Text('Muskeln')),
+        ],
+        selected: {view},
         showSelectedIcon: false,
-        onSelectionChanged: (s) => setState(() => sessionsView = s.first),
+        onSelectionChanged: (s) => setState(() => view = s.first),
       ),
       const SizedBox(height: 10),
       if (c.sessions.isEmpty)
         const Hint(Text('Noch keine Trainings gespeichert. Nach deinem ersten Training erscheint es hier.'))
-      else if (sessionsView)
-        ..._sessions(context)
       else
-        ..._exercises(context),
+        ...switch (view) {
+          _View.sessions => _sessions(context),
+          _View.exercises => _exercises(context),
+          _View.muscles => [BalanceView(c: c)],
+        },
     ]);
   }
 
@@ -61,10 +69,7 @@ class _HistoryTabState extends State<HistoryTab> {
           ChoiceChip(
               label: Text(id == 'all' ? 'Alle' : dayById(id).name),
               selected: dayFilter == id,
-              onSelected: (_) => setState(() {
-                    dayFilter = id;
-                    open = null;
-                  })),
+              onSelected: (_) => setState(() => dayFilter = id)),
       ]),
       const SizedBox(height: 10),
       Row(children: [
@@ -79,17 +84,15 @@ class _HistoryTabState extends State<HistoryTab> {
       SizedBox(height: 150, child: CustomPaint(painter: _BarChart(list.reversed.take(16).toList().reversed.toList(), col), size: Size.infinite)),
       for (final s in list.reversed)
         InkWell(
-          onTap: () => setState(() => open = open == s.id ? null : s.id),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SessionPage(c: c, id: s.id))),
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: col.line))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                if (open != s.id) ...[
-                  BodyFigure(front: true, load: _load(s), width: 22),
-                  BodyFigure(front: false, load: _load(s), width: 22),
-                  const SizedBox(width: 10),
-                ],
+                BodyFigure(front: true, load: _load(s), width: 22),
+                BodyFigure(front: false, load: _load(s), width: 22),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
@@ -100,126 +103,16 @@ class _HistoryTabState extends State<HistoryTab> {
                         style: TextStyle(fontSize: 13, color: col.mute)),
                   ]),
                 ),
+                Icon(Icons.chevron_right, color: col.mute),
               ]),
-              if (open == s.id) ...[
-                const SizedBox(height: 10),
-                MuscleMap(load: _load(s), figureWidth: 96),
-                const SizedBox(height: 6),
-                const MuscleLegend(),
-                const SizedBox(height: 6),
-              ],
-              if (open == s.id)
-                for (final (ii, it) in s.items.indexed)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Expanded(
-                          child: Wrap(spacing: 6, children: [Text(it.exercise, style: const TextStyle(fontSize: 13)), MachineBadge(it.machine)])),
-                      // Tippen auf einen Satz bietet an, ihn zu löschen (z. B. doppelt eingetragen).
-                      Flexible(
-                        child: Wrap(alignment: WrapAlignment.end, spacing: 2, runSpacing: 2, children: [
-                          for (final (si, x) in it.sets.indexed)
-                            InkWell(
-                              borderRadius: BorderRadius.circular(6),
-                              onTap: () => _confirmDeleteSet(s, ii, si, it.exercise, setLabel(widget.c.tryExercise(it.exercise), x.reps, x.weight)),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                child: Text(setLabel(widget.c.tryExercise(it.exercise), x.reps, x.weight) + (si < it.sets.length - 1 ? ' ·' : ''),
-                                    style: const TextStyle(fontSize: 13)),
-                              ),
-                            ),
-                        ]),
-                      ),
-                    ]),
-                  ),
-              if (open == s.id)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () => _confirmDelete(s),
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    label: const Text('Training löschen'),
-                    style: TextButton.styleFrom(foregroundColor: AppColors.red),
-                  ),
-                ),
             ]),
           ),
         ),
     ];
   }
 
-  Future<void> _confirmDelete(Session s) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Training löschen?'),
-        content: Text('${dayById(s.day).name} am ${dayLabel(s.start)} mit ${s.items.length} Übungen und ${s.setCount} Sätzen '
-            'wird endgültig gelöscht. Die Gewichtsvorgaben richten sich danach wieder nach deinem letzten verbliebenen Training.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Löschen'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    final gone = widget.c.deleteSession(s.id);
-    setState(() => open = null);
-    if (gone == null) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: const Text('Training gelöscht'),
-        duration: const Duration(seconds: 8),
-        action: SnackBarAction(
-          label: 'Rückgängig',
-          onPressed: () {
-            widget.c.restoreSession(gone.session, gone.nextWeights);
-            if (mounted) setState(() => open = gone.session.id);
-          },
-        ),
-      ));
-  }
-
   Map<Muscle, double> _load(Session s) => muscleLoad(s.items, (n) => widget.c.tryExercise(n)?.group);
 
-  Future<void> _confirmDeleteSet(Session s, int item, int set, String exercise, String label) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Satz löschen?'),
-        content: Text('$exercise, Satz ${set + 1}: $label'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Löschen'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    final backup = jsonEncode(s.toJson());
-    widget.c.deleteSetFromSession(s.id, item, set);
-    setState(() {});
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: const Text('Satz gelöscht'),
-        duration: const Duration(seconds: 8),
-        action: SnackBarAction(
-          label: 'Rückgängig',
-          onPressed: () {
-            widget.c.replaceSession(Session.fromJson(jsonDecode(backup) as Map<String, dynamic>));
-            if (mounted) setState(() {});
-          },
-        ),
-      ));
-  }
 
   static const _palette = [AppColors.red, AppColors.blueLight, Color(0xFF1D8A4D), Color(0xFFB86E00), Color(0xFF7B4FB8), Color(0xFF6B6862)];
 

@@ -59,6 +59,8 @@ List<Session> demoSessions(List<Exercise> exercises, DateTime today) {
       }
       items.add(ExerciseLog(exercise: n, sets: sets, machine: machine, note: note));
     }
+    final hr = <int>[];
+    if (k == dates.length - 1) _timed(dates[k].$1, items, hr);
     out.add(Session(
       id: 'demo$k',
       start: dates[k].$1,
@@ -66,7 +68,33 @@ List<Session> demoSessions(List<Exercise> exercises, DateTime today) {
       plan: dayById(types[k]).planId,
       day: types[k],
       items: items,
+      hr: hr,
     ));
   }
   return out;
+}
+
+/// Letzte Demo-Einheit mit Zeiten und Puls, damit die Einheiten-Seite den
+/// ganzen Ablauf zeigt.
+void _timed(DateTime start, List<ExerciseLog> items, List<int> hr) {
+  final r = math.Random(5);
+  final bands = <(int, int)>[];
+  var t = 0;
+  for (final it in items) {
+    it.warmupStart = start.add(Duration(seconds: t));
+    t += 90 + r.nextInt(60);
+    for (final x in it.sets) {
+      bands.add((t, t + x.durationSec));
+      t += x.durationSec;
+      x.finishedAt = start.add(Duration(seconds: t));
+      t += 80 + r.nextInt(50);
+    }
+  }
+  var bpm = 92.0;
+  for (var s = 0; s <= t; s += 10) {
+    final inSet = bands.any((b) => s >= b.$1 && s <= b.$2);
+    final target = inSet ? 150.0 + r.nextInt(15) : 100.0;
+    bpm += (target - bpm) * (inSet ? .45 : .18) + r.nextInt(5) - 2;
+    hr.addAll([s, bpm.round()]);
+  }
 }

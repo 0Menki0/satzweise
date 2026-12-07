@@ -7,15 +7,18 @@ const muscleColors = [Color(0xFFD8D0C5), Color(0xFFF6C7BF), Color(0xFFEE8F80), C
 
 /// Figur von vorn und hinten, Muskeln gefärbt nach Beanspruchung.
 class MuscleMap extends StatelessWidget {
-  const MuscleMap({super.key, required this.load, this.figureWidth = 118, this.labels = true});
+  const MuscleMap({super.key, required this.load, this.figureWidth = 118, this.labels = true, this.colorOf});
   final Map<Muscle, double> load;
+
+  /// Eigene Farbe je Muskel (z. B. Muskelbalance); sonst Rot nach Stufe.
+  final Color Function(Muscle)? colorOf;
   final double figureWidth;
   final bool labels;
 
   @override
   Widget build(BuildContext context) {
     Widget side(bool front) => Column(mainAxisSize: MainAxisSize.min, children: [
-          BodyFigure(front: front, load: load, width: figureWidth),
+          BodyFigure(front: front, load: load, width: figureWidth, colorOf: colorOf),
           if (labels) ...[
             const SizedBox(height: 2),
             Text(front ? 'Vorne' : 'Hinten', style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
@@ -44,10 +47,11 @@ class MuscleLegend extends StatelessWidget {
 }
 
 class BodyFigure extends StatelessWidget {
-  const BodyFigure({super.key, required this.front, required this.load, required this.width});
+  const BodyFigure({super.key, required this.front, required this.load, required this.width, this.colorOf});
   final bool front;
   final Map<Muscle, double> load;
   final double width;
+  final Color Function(Muscle)? colorOf;
 
   @override
   Widget build(BuildContext context) {
@@ -57,15 +61,16 @@ class BodyFigure extends StatelessWidget {
     ];
     return Semantics(
       label: '${front ? 'Vorderseite' : 'Rückseite'}: ${act.isEmpty ? 'nichts beansprucht' : act.join(', ')}',
-      child: CustomPaint(size: Size(width, width * 440 / 200), painter: _BodyPainter(front, load)),
+      child: CustomPaint(size: Size(width, width * 440 / 200), painter: _BodyPainter(front, load, colorOf)),
     );
   }
 }
 
 class _BodyPainter extends CustomPainter {
-  _BodyPainter(this.front, this.load);
+  _BodyPainter(this.front, this.load, this.colorOf);
   final bool front;
   final Map<Muscle, double> load;
+  final Color Function(Muscle)? colorOf;
 
   static final _cache = <String, Path>{};
   static Path _p(String d) => _cache[d] ??= parseSvgPath(d);
@@ -109,7 +114,7 @@ class _BodyPainter extends CustomPainter {
         canvas.scale(-1, 1);
       }
       for (final e in muscles.entries) {
-        final fill = Paint()..color = muscleColors[loadLevel(load[e.key] ?? 0)];
+        final fill = Paint()..color = colorOf?.call(e.key) ?? muscleColors[loadLevel(load[e.key] ?? 0)];
         for (final d in e.value) {
           final path = _p(d);
           canvas.drawPath(path, fill);
