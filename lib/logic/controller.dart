@@ -54,6 +54,33 @@ class AppController extends ChangeNotifier {
 
   /// [demo] füllt einen leeren Speicher mit Beispieltrainings (Vorschau).
   Future<void> load({bool demo = false}) async {
+    try {
+      await _load(demo);
+    } catch (e) {
+      loadError = '$e';
+      notifyListeners();
+    }
+  }
+
+  /// Gesetzt, wenn der gespeicherte Stand nicht gelesen werden konnte.
+  String? loadError;
+
+  /// Liest eine Liste; einzelne unlesbare Einträge werden übersprungen statt
+  /// den ganzen Start zu verhindern.
+  static List<T> _each<T>(List<dynamic>? raw, T Function(Map<String, dynamic>) f) => [
+        for (final x in raw ?? const [])
+          if (_try(() => f(x as Map<String, dynamic>)) case final T v) v
+      ];
+
+  static T? _try<T>(T Function() f) {
+    try {
+      return f();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _load(bool demo) async {
     final j = await store.load();
     if (j == null) {
       exercises = defaultExercises();
@@ -67,12 +94,13 @@ class AppController extends ChangeNotifier {
         sessions = demoSessions(exercises, now);
       }
     } else {
-      exercises = (j['exercises'] as List).map((e) => Exercise.fromJson(e as Map<String, dynamic>)).toList();
-      _mergeNewDefaults(j['exercises'] as List);
-      sessions = (j['sessions'] as List).map((s) => Session.fromJson(s as Map<String, dynamic>)).toList();
-      settings = Settings.fromJson((j['settings'] as Map<String, dynamic>?) ?? {});
+      final raw = (j['exercises'] as List?) ?? const [];
+      exercises = _each(raw, Exercise.fromJson);
+      _mergeNewDefaults(raw);
+      sessions = _each(j['sessions'] as List?, Session.fromJson);
+      settings = _try(() => Settings.fromJson((j['settings'] as Map<String, dynamic>?) ?? {})) ?? Settings();
       final w = j['workout'];
-      workout = w == null ? null : ActiveWorkout.fromJson(w as Map<String, dynamic>);
+      workout = w == null ? null : _try(() => ActiveWorkout.fromJson(w as Map<String, dynamic>));
     }
     loaded = true;
     _startTicker();
@@ -104,7 +132,11 @@ class AppController extends ChangeNotifier {
         'workout': workout?.toJson(),
       };
 
-  Future<void> _persist() => store.save(toJson());
+  /// Nie speichern, solange der Stand nicht gelesen ist: sonst würde ein
+  /// leerer Stand die Daten überschreiben.
+  Future<void> _persist() async {
+    if (loaded) await store.save(toJson());
+  }
 
   void _changed() {
     notifyListeners();

@@ -70,7 +70,18 @@ class _HomeShellState extends State<HomeShell> {
         listenable: widget.c,
         builder: (context, _) {
           final c = widget.c;
-          if (!c.loaded) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          if (!c.loaded) {
+            return Scaffold(
+                body: Center(
+                    child: c.loadError == null
+                        ? const CircularProgressIndicator()
+                        : Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                                'Die gespeicherten Daten konnten nicht gelesen werden. Es wurde nichts gelöscht.\n\n${c.loadError}',
+                                textAlign: TextAlign.center),
+                          )));
+          }
           return Scaffold(
             body: SafeArea(
               child: IndexedStack(index: tab, children: [
