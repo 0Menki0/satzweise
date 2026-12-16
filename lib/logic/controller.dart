@@ -47,6 +47,19 @@ class AppController extends ChangeNotifier {
   /// speichert oder verwirft danach ihre Aufzeichnung.
   String? lastEnd;
 
+  /// Letzter Absturzbericht der Uhr: die Schritte vor dem Absturz.
+  ({DateTime at, String text})? watchLog;
+
+  void setWatchLog(String text) {
+    watchLog = (at: now, text: text);
+    _changed();
+  }
+
+  void clearWatchLog() {
+    watchLog = null;
+    _changed();
+  }
+
   /// Zeitpunkt, an dem die letzte Pause ablief; für den Hinweis „Pause vorbei“.
   DateTime? restFinishedAt;
 
@@ -99,6 +112,8 @@ class AppController extends ChangeNotifier {
       _mergeNewDefaults(raw);
       sessions = _each(j['sessions'] as List?, Session.fromJson);
       settings = _try(() => Settings.fromJson((j['settings'] as Map<String, dynamic>?) ?? {})) ?? Settings();
+      final wl = j['watchLog'];
+      watchLog = wl == null ? null : _try(() => (at: DateTime.parse((wl as Map)['at'] as String), text: wl['text'] as String));
       final w = j['workout'];
       workout = w == null ? null : _try(() => ActiveWorkout.fromJson(w as Map<String, dynamic>));
     }
@@ -129,6 +144,7 @@ class AppController extends ChangeNotifier {
         'exercises': exercises.map((e) => e.toJson()).toList(),
         'sessions': sessions.map((s) => s.toJson()).toList(),
         'settings': settings.toJson(),
+        if (watchLog != null) 'watchLog': {'at': watchLog!.at.toIso8601String(), 'text': watchLog!.text},
         'workout': workout?.toJson(),
       };
 

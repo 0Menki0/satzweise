@@ -167,7 +167,7 @@ class MainView extends WatchUi.View {
             text(dc, cx, h * 0.58, Graphics.FONT_XTINY, "Satzweise schließt sich", MUTE);
             return;
         }
-        if (_app.queue.size() > 0) {
+        if (_app.pendingTaps() > 0) {
             text(dc, cx, h * 0.42, Graphics.FONT_SMALL, "Warte auf das Handy", Graphics.COLOR_WHITE);
             text(dc, cx, h * 0.56, Graphics.FONT_XTINY, "Öffne Satzweise\nauf dem Handy", MUTE);
             return;

@@ -76,12 +76,18 @@ class SatzweiseApp extends Application.AppBase {
     private var _hrStart as Number = 0;
     private var _hr as Array<Number> = [] as Array<Number>;
     private var _hrNext as Number = 0;
+    // Protokoll der letzten Schritte. Stürzt die App ab, wird es beim
+    // nächsten Start ans Handy geschickt (dort unter Einstellungen zu sehen).
+    private var _log as Array<String> = [] as Array<String>;
+    private var _lastPhase as String = "";
+    private var _aliveAt as Number = 0;
 
     function initialize() {
         AppBase.initialize();
     }
 
     function onStart(params as Dictionary?) as Void {
+        reportCrash();
         var cached = Storage.getValue("idle");
         if (cached instanceof Dictionary) {
             state = cached;
@@ -102,7 +108,61 @@ class SatzweiseApp extends Application.AppBase {
         if (_timer != null) {
             _timer.stop();
         }
+        note("stop");
+        cleanExit();
     }
+
+    // ------------------------------------------------------------ Protokoll
+
+    // Eine Zeile ins Protokoll: Uhrzeit, Ereignis, offene Sendungen,
+    // belegter Speicher in KB.
+    function note(what as String) as Void {
+        try {
+            var c = System.getClockTime();
+            var st = System.getSystemStats();
+            var line = c.hour.format("%02d") + ":" + c.min.format("%02d") + ":" + c.sec.format("%02d") + " " + what
+                + " q" + queue.size().format("%d") + " m" + (st.usedMemory / 1024).format("%d");
+            _log.add(line);
+            if (_log.size() > 40) {
+                _log = _log.slice(_log.size() - 40, null);
+            }
+            Storage.setValue("log", _log);
+        } catch (e) {
+            // Das Protokoll darf nie selbst stören.
+        }
+    }
+
+    // Vor jedem gewollten Beenden: kein Absturz.
+    function cleanExit() as Void {
+        try {
+            Storage.setValue("clean", true);
+        } catch (e) {
+        }
+    }
+
+    // Endete der letzte Lauf ohne cleanExit (Absturz), das alte Protokoll
+    // ans Handy schicken.
+    private function reportCrash() as Void {
+        try {
+            var old = Storage.getValue("log");
+            var clean = Storage.getValue("clean");
+            Storage.setValue("clean", false);
+            Storage.setValue("log", [] as Array<String>);
+            if (clean == false && old instanceof Array && old.size() > 0) {
+                var txt = "";
+                for (var i = 0; i < old.size(); i++) {
+                    txt += (i > 0 ? "|" : "") + old[i];
+                }
+                if (txt.length() > 1800) {
+                    txt = txt.substring(txt.length() - 1800, txt.length());
+                }
+                _seq += 1;
+                queue.add({"a" => "log:" + txt, "n" => _seq});
+            }
+        } catch (e) {
+        }
+    }
+
 
     function getInitialView() {
         var view = new MainView(self);
@@ -172,6 +232,11 @@ class SatzweiseApp extends Application.AppBase {
             return;
         }
         state = data;
+        var ph = phase();
+        if (!ph.equals(_lastPhase)) {
+            _lastPhase = ph;
+            note("phone:" + ph);
+        }
         if (data["idle"] == true) {
             try {
                 Storage.setValue("idle", data);
@@ -226,6 +291,19 @@ class SatzweiseApp extends Application.AppBase {
         }
     }
 
+    // Offene Knopfdrücke ohne Puls und Protokoll: nur sie halten den Start
+    // auf („Warte auf das Handy“) und das Schließen der App.
+    function pendingTaps() as Number {
+        var n = 0;
+        for (var i = 0; i < queue.size(); i++) {
+            var a = queue[i]["a"] as String;
+            if (a.find("hr:") != 0 && a.find("log:") != 0) {
+                n += 1;
+            }
+        }
+        return n;
+    }
+
     // Kurze Sendungen (z. B. der Puls jede Minute) nicht anzeigen.
     function sendingSlow() as Boolean {
         return sending && now() - _sendingSince >= 3;
@@ -247,6 +325,7 @@ class SatzweiseApp extends Application.AppBase {
             queue = queue.slice(1, null);
             flush();
         } else {
+            note("sendFail");
             _retryAt = now() + _retryDelay;
             _retryDelay = _retryDelay >= 30 ? 60 : _retryDelay * 2;
         }
@@ -258,6 +337,7 @@ class SatzweiseApp extends Application.AppBase {
     // Führt einen Knopfdruck aus: lokal sofort sichtbar, dann ans Handy.
     function act(id as String) as Void {
         lastInput = now();
+        note("tap:" + (id.length() > 20 ? id.substring(0, 20) : id));
         if (id.find("place:") == 0) {
             pickedPlace = id.substring(6, id.length());
             WatchUi.requestUpdate();
@@ -364,6 +444,7 @@ class SatzweiseApp extends Application.AppBase {
             if (p.equals("log") && set instanceof Dictionary) {
                 planNext(set);
             }
+            note("restEnd");
             lap("Pause", 0, 0.0);
             beginSet(s, restEnd);
             restFinishedAt = now();
@@ -379,7 +460,13 @@ class SatzweiseApp extends Application.AppBase {
         // Keine Antwort auf die Sendung: als gescheitert werten, sonst hängt
         // die Uhr für immer bei „sendet …“.
         if (sending && now() - _sendingSince > 20) {
+            note("sendTimeout");
             sent(false);
+        }
+        // Lebenszeichen jede Minute (zeigt, ob der Speicher wächst).
+        if (now() - _aliveAt >= 60) {
+            _aliveAt = now();
+            note("alive " + phase() + (session != null ? " rec" : ""));
         }
         // Ohne Verbindung mit wachsendem Abstand neu versuchen, sonst kostet
         // das ständige Funken Akku.
@@ -393,10 +480,14 @@ class SatzweiseApp extends Application.AppBase {
         // Nachricht vom Handy: vergessen. Speichern und schließen, statt
         // stundenlang weiter aufzuzeichnen.
         if (session != null && t - lastInput > 1800 && t - lastPhone > 1800) {
+            note("orphanEnd");
             endRecording(true);
+            cleanExit();
             System.exit();
         }
-        if ((exitAt > 0 && t >= exitAt) || (p.equals("idle") && session == null && queue.size() == 0 && t - lastInput > 180)) {
+        if ((exitAt > 0 && t >= exitAt) || (p.equals("idle") && session == null && pendingTaps() == 0 && t - lastInput > 180)) {
+            note("autoExit");
+            cleanExit();
             System.exit();
         }
         // Nur neu zeichnen, wenn eine Uhr läuft.
@@ -428,7 +519,7 @@ class SatzweiseApp extends Application.AppBase {
             }
             session.addLap();
         } catch (e) {
-            System.println("Runde: " + e.getErrorMessage());
+            note("lapErr");
         }
     }
 
@@ -508,12 +599,14 @@ class SatzweiseApp extends Application.AppBase {
         }
         session.start();
         _recStart = now();
+        note("recStart");
     }
 
     function endRecording(save as Boolean) as Void {
         if (session == null) {
             return;
         }
+        note(save ? "recSave" : "recDiscard");
         if (save) {
             sendHeartRate();
         }

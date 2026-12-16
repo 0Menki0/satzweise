@@ -4,6 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:satzweise/data/models.dart';
 import 'package:satzweise/data/store.dart';
 import 'package:satzweise/logic/controller.dart';
+import 'package:satzweise/platform/lock_screen.dart';
 import 'package:satzweise/platform/watch.dart';
 
 void main() {
@@ -83,5 +84,34 @@ void main() {
     c.startWorkout('torso');
     c.cancelWorkout();
     expect(watchContent(c)['ended'], 'cancelled');
+  });
+
+  test('Absturzbericht der Uhr wird gespeichert und übersteht einen Neustart', () async {
+    final store = MemoryStore();
+    final c1 = AppController(store: store, now: () => t);
+    await c1.load();
+    runLockAction(c1, 'log:17:40:00 tap:done q0 m26|17:40:05 alive set rec q0 m26');
+    expect(c1.watchLog!.text, '17:40:00 tap:done q0 m26\n17:40:05 alive set rec q0 m26');
+    await Future<void>.delayed(Duration.zero);
+    final c2 = AppController(store: store, now: () => t);
+    await c2.load();
+    expect(c2.watchLog?.text, c1.watchLog!.text);
+    c2.clearWatchLog();
+    expect(c2.watchLog, isNull);
+    c1.dispose();
+    c2.dispose();
+  });
+
+  test('Bericht und Puls in den Uhr-Werten: Einheit lbs und Minus', () {
+    c.editExercise('Klimmzüge', machine: '', note: '', lbs: true);
+    c.startWorkout('gk');
+    c.pickExercise('Klimmzüge');
+    c.startSet();
+    c.completeSet();
+    c.changeWeight(-1);
+    final set = watchContent(c)['set'] as Map;
+    expect(set['unit'], 'lbs');
+    expect(set['w'], -5.0);
+    expect(set['step'], 5.0);
   });
 }

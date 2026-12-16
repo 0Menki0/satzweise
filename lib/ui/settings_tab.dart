@@ -68,6 +68,7 @@ class _SettingsTabState extends State<SettingsTab> {
     final found = c.exercises.where((e) => e.name.toLowerCase().contains(q)).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(18, 8, 18, 24), children: [
       Text('Einstellungen', style: display(context, 30)),
+      if (c.watchLog != null) _WatchLogCard(c: c),
       SectionTitle('Standard-Pausenzeit', trailing: 'gilt für jedes neue Training'),
       StepField(
           value: clock(c.settings.restSec),
@@ -378,4 +379,56 @@ class UnitSwitch extends StatelessWidget {
         showSelectedIcon: false,
         onSelectionChanged: (s) => onChanged(s.first),
       );
+}
+
+/// Absturzbericht der Uhr: die letzten Schritte vor dem Absturz, zum
+/// Kopieren und Weitergeben.
+class _WatchLogCard extends StatelessWidget {
+  const _WatchLogCard({required this.c});
+  final AppController c;
+
+  @override
+  Widget build(BuildContext context) {
+    final col = AppColors.of(context);
+    final log = c.watchLog!;
+    final at = '${log.at.day}.${log.at.month}. ${log.at.hour}:${log.at.minute.toString().padLeft(2, '0')}';
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+          color: col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.red.withValues(alpha: .5))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Die Uhr-App ist abgestürzt', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+        const SizedBox(height: 4),
+        Text('Bericht empfangen am $at. Er zeigt die letzten Schritte vor dem Absturz. Kopiere ihn und schick ihn zur Fehlersuche weiter.',
+            style: TextStyle(fontSize: 13, color: col.mute)),
+        const SizedBox(height: 8),
+        Container(
+          constraints: const BoxConstraints(maxHeight: 220),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(color: col.soft, borderRadius: BorderRadius.circular(8)),
+          child: SingleChildScrollView(
+            reverse: true,
+            child: SelectableText(log.text, style: const TextStyle(fontSize: 11, fontFamily: 'monospace', height: 1.35)),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          TextButton(onPressed: c.clearWatchLog, child: const Text('Entfernen')),
+          const SizedBox(width: 6),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: 'Satzweise Uhr-Absturz $at\n${log.text}'));
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bericht kopiert')));
+              }
+            },
+            icon: const Icon(Icons.copy, size: 18),
+            label: const Text('Kopieren'),
+          ),
+        ]),
+      ]),
+    );
+  }
 }

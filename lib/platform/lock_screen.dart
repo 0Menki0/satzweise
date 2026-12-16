@@ -149,6 +149,11 @@ void runLockAction(AppController c, String id) {
   final w = c.workout;
   if (id == 'undo') return c.undo();
   if (id == 'restFinished') return c.tick();
+  if (id.startsWith('log:')) {
+    // Absturzbericht der Uhr: Zeilen mit „|“ getrennt.
+    c.setWatchLog(id.substring(4).replaceAll('|', '\n'));
+    return;
+  }
   if (id.startsWith('hr:')) {
     // hr:<Beginn>:<Abstand>:<Werte,…> von der Uhr.
     final p = id.split(':');

@@ -50,6 +50,7 @@ class MainDelegate extends WatchUi.InputDelegate {
                     WatchUi.requestUpdate();
                     return true;
                 }
+                _app.cleanExit();
                 return false;
             }
             run("undo");
