@@ -50,3 +50,30 @@ List<(int, int)> heartRate(Session s) => [for (var i = 0; i + 1 < s.hr.length; i
   if (v.isEmpty) return null;
   return (avg: (v.reduce((a, b) => a + b) / v.length).round(), max: v.reduce((a, b) => a > b ? a : b));
 }
+
+/// Pulswert zur Sekunde [t]: der nächste Messwert, höchstens 20 s entfernt.
+int? hrAt(List<(int, int)> hr, int t) {
+  (int, int)? best;
+  for (final p in hr) {
+    if (best == null || (p.$1 - t).abs() < (best.$1 - t).abs()) best = p;
+  }
+  return best == null || (best.$1 - t).abs() > 20 ? null : best.$2;
+}
+
+/// Was zur Sekunde [t] lief: „Bankdrücken, Satz 2“, „Bankdrücken,
+/// Aufwärmen“ oder „Pause“ (auch zwischen zwei Übungen).
+String stepLabelAt(List<TimelineStep> steps, int t) {
+  final timed = steps.where((s) => s.start != null && s.end != null).toList();
+  for (final s in timed) {
+    if (t >= s.start! && t <= s.end!) {
+      return switch (s.kind) {
+        StepKind.set => '${s.exercise}, Satz ${s.setNo}',
+        StepKind.warmup => '${s.exercise}, Aufwärmen',
+        StepKind.rest => 'Pause',
+      };
+    }
+  }
+  if (timed.isEmpty || t < timed.first.start!) return 'Start';
+  if (t > timed.last.end!) return 'Ende';
+  return 'Pause';
+}

@@ -50,6 +50,11 @@ class SatzweiseApp extends Application.AppBase {
     // Nummer der Sendung: eine verspätete Antwort auf eine abgelaufene
     // Sendung darf nicht den nächsten Eintrag aus der Liste nehmen.
     private var _sendGen as Number = 0;
+    // Sendungen, auf die Garmin Connect noch nicht geantwortet hat (auch
+    // abgelaufene). Nie mehr als 3 auf einmal, sonst läuft der Speicher
+    // für Nachrichten voll.
+    private var _open as Number = 0;
+    private var _openSince as Number = 0;
     var connected as Boolean = false;
     var session as ActivityRecording.Session? = null;
     var restFinishedAt as Number = 0;
@@ -108,13 +113,35 @@ class SatzweiseApp extends Application.AppBase {
         return Time.now().value();
     }
 
+    // Werte vom Handy nie blind umwandeln: ein fehlender oder anders
+    // getippter Wert (null, Long, Double) ließe die App sonst abstürzen.
+    static function num(v, d as Number) as Number {
+        if (v instanceof Number) {
+            return v;
+        }
+        if (v instanceof Long || v instanceof Float || v instanceof Double) {
+            return v.toNumber();
+        }
+        return d;
+    }
+
+    static function flt(v) as Float {
+        if (v instanceof Number || v instanceof Long || v instanceof Float || v instanceof Double) {
+            return v.toFloat();
+        }
+        return 0.0;
+    }
+
+    static function str(v, d as String) as String {
+        return v instanceof String ? v : d;
+    }
+
     function phase() as String {
         var s = state;
         if (s == null || s["idle"] == true) {
             return "idle";
         }
-        var p = s["phase"];
-        return p == null ? "next" : p as String;
+        return str(s["phase"], "next");
     }
 
     // ------------------------------------------------------------ Handy
@@ -152,9 +179,9 @@ class SatzweiseApp extends Application.AppBase {
                 // Nur ein Zwischenspeicher für den Start ohne Handy.
             }
             var e = data["ended"];
-            if (e != null && session != null) {
+            if (e instanceof String && session != null) {
                 endRecording(e.equals("saved"));
-                ended = e as String;
+                ended = e;
                 exitAt = now() + 8;
             }
         } else {
@@ -176,11 +203,27 @@ class SatzweiseApp extends Application.AppBase {
         if (demoMode || sending || queue.size() == 0) {
             return;
         }
+        if (_open >= 3) {
+            // Keine Antwort mehr seit 2 min: die alten Sendungen sind verloren.
+            if (now() - _openSince < 120) {
+                return;
+            }
+            _open = 0;
+        }
+        if (_open == 0) {
+            _openSince = now();
+        }
+        _open += 1;
         sending = true;
         _sendingSince = now();
         _sendGen += 1;
         var q = queue[0];
-        Communications.transmit({"a" => q["a"], "n" => q["n"], "sid" => _sid, "ts" => now()}, null, new SendListener(self, _sendGen));
+        try {
+            Communications.transmit({"a" => q["a"], "n" => q["n"], "sid" => _sid, "ts" => now()}, null, new SendListener(self, _sendGen));
+        } catch (e) {
+            _open -= 1;
+            sent(false);
+        }
     }
 
     // Kurze Sendungen (z. B. der Puls jede Minute) nicht anzeigen.
@@ -189,6 +232,8 @@ class SatzweiseApp extends Application.AppBase {
     }
 
     function sentBy(gen as Number, ok as Boolean) as Void {
+        _open = _open > 0 ? _open - 1 : 0;
+        _openSince = now();
         if (gen == _sendGen && sending) {
             sent(ok);
         }
@@ -253,14 +298,16 @@ class SatzweiseApp extends Application.AppBase {
             lap("Pause", 0, 0.0);
             beginSet(s, t);
         } else if (id.equals("done") && p.equals("set")) {
-            lap(set["ex"] as String, set["reps"] as Number, (set["w"] as Float).toFloat());
+            // Garmin Connect bekommt immer kg.
+            var kgW = "lbs".equals(set["unit"]) ? flt(set["w"]) * 0.45359237 : flt(set["w"]);
+            lap(str(set["ex"], "Satz"), num(set["reps"], 0), kgW);
             s["phase"] = "log";
             s["restStartS"] = t;
-            s["restEndS"] = t + (set["rest"] as Number);
-            set["doneCount"] = (set["doneCount"] as Number) + 1;
+            s["restEndS"] = t + num(set["rest"], 90);
+            set["doneCount"] = num(set["doneCount"], 0) + 1;
         } else if (id.equals("cont") && p.equals("log")) {
             planNext(set);
-            if (t < (s["restEndS"] as Number)) {
+            if (t < num(s["restEndS"], 0)) {
                 s["phase"] = "rest";
             } else {
                 lap("Pause", 0, 0.0);
@@ -268,24 +315,25 @@ class SatzweiseApp extends Application.AppBase {
             }
         } else if (id.equals("end") && p.equals("log")) {
             s["phase"] = "feedback";
-            s["title"] = (set["ex"] as String) + ": Wie war's?";
+            s["title"] = str(set["ex"], "Übung") + ": Wie war's?";
             s["text"] = "";
             s["rows"] = [[{"id" => "rate:leicht", "label" => "Leicht"}, {"id" => "rate:passend", "label" => "Passend", "p" => true},
                 {"id" => "rate:schwer", "label" => "Schwer"}]];
             s["wide"] = null;
-        } else if (id.equals("repsMinus") && (set["reps"] as Number) > 0) {
-            set["reps"] = (set["reps"] as Number) - 1;
+        } else if (id.equals("repsMinus") && num(set["reps"], 0) > 0) {
+            set["reps"] = num(set["reps"], 0) - 1;
         } else if (id.equals("repsPlus")) {
-            set["reps"] = (set["reps"] as Number) + 1;
+            set["reps"] = num(set["reps"], 0) + 1;
         } else if (id.equals("weightMinus")) {
-            var w = (set["w"] as Float) - (set["step"] as Float);
-            set["w"] = w < 0 ? 0.0 : w;
+            // Mit Körpergewicht auch ins Minus (Unterstützung, z. B. Band).
+            var w = flt(set["w"]) - flt(set["step"]);
+            set["w"] = (w < 0 && set["bw"] != true) ? 0.0 : w;
         } else if (id.equals("weightPlus")) {
-            set["w"] = (set["w"] as Float) + (set["step"] as Float);
-        } else if (id.equals("restPlus") && (p.equals("rest") || p.equals("log"))) {
-            s["restEndS"] = (s["restEndS"] as Number) + 15;
-        } else if (id.equals("restMinus") && (p.equals("rest") || p.equals("log"))) {
-            s["restEndS"] = (s["restEndS"] as Number) - 15;
+            set["w"] = flt(set["w"]) + flt(set["step"]);
+        } else if (id.equals("restPlus") && (p.equals("rest") || p.equals("log")) && num(s["restEndS"], 0) > 0) {
+            s["restEndS"] = num(s["restEndS"], 0) + 15;
+        } else if (id.equals("restMinus") && (p.equals("rest") || p.equals("log")) && num(s["restEndS"], 0) > 0) {
+            s["restEndS"] = num(s["restEndS"], 0) - 15;
         }
     }
 
@@ -297,7 +345,7 @@ class SatzweiseApp extends Application.AppBase {
 
     // Nächster Satz: Gewicht wie eben, Wiederholungen wie beim letzten Mal.
     private function planNext(set as Dictionary) as Void {
-        set["no"] = (set["no"] as Number) + 1;
+        set["no"] = num(set["no"], 1) + 1;
         if (set["nextReps"] != null) {
             set["reps"] = set["nextReps"];
         }
@@ -308,7 +356,8 @@ class SatzweiseApp extends Application.AppBase {
     function tick() as Void {
         var s = state;
         var p = phase();
-        if (s != null && (p.equals("rest") || p.equals("log")) && (s["restEndS"] as Number) > 0 && now() >= (s["restEndS"] as Number)) {
+        var restEnd = s != null ? num(s["restEndS"], 0) : 0;
+        if (s != null && (p.equals("rest") || p.equals("log")) && restEnd > 0 && now() >= restEnd) {
             // Pause vorbei: nächster Satz beginnt, auch ohne Eintragen (dann
             // gelten die vorbelegten Werte). Uhr vibriert, auf Wunsch mit Ton.
             var set = s["set"];
@@ -316,7 +365,7 @@ class SatzweiseApp extends Application.AppBase {
                 planNext(set);
             }
             lap("Pause", 0, 0.0);
-            beginSet(s, s["restEndS"] as Number);
+            beginSet(s, restEnd);
             restFinishedAt = now();
             if (Attention has :vibrate) {
                 Attention.vibrate([new Attention.VibeProfile(100, 500), new Attention.VibeProfile(0, 200),
@@ -440,7 +489,7 @@ class SatzweiseApp extends Application.AppBase {
             return;
         }
         var s = state;
-        var name = (s != null && s["day"] != null) ? s["day"] as String : "Krafttraining";
+        var name = s != null ? str(s["day"], "Krafttraining") : "Krafttraining";
         session = ActivityRecording.createSession({
             :name => name,
             :sport => Activity.SPORT_TRAINING,

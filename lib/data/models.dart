@@ -51,7 +51,11 @@ class Exercise {
     this.bodyweight = false,
     this.home = false,
     this.restSec,
+    this.lbs = false,
   });
+
+  /// Gewichte in Pfund anzeigen und eingeben (gespeichert wird in kg).
+  bool lbs;
 
   /// Zuletzt gewählte Pause für diese Übung; null = Standard.
   int? restSec;
@@ -104,6 +108,7 @@ class Exercise {
         'bodyweight': bodyweight,
         'home': home,
         if (restSec != null) 'restSec': restSec,
+        if (lbs) 'lbs': true,
       };
 
   factory Exercise.fromJson(Map<String, dynamic> j) => Exercise(
@@ -121,7 +126,8 @@ class Exercise {
         nextWeight: (j['nextWeight'] as num?)?.toDouble(),
         bodyweight: j['bodyweight'] as bool? ?? false,
         home: j['home'] as bool? ?? false,
-              restSec: j['restSec'] as int?,
+        restSec: j['restSec'] as int?,
+        lbs: j['lbs'] as bool? ?? false,
       );
 }
 
@@ -143,7 +149,8 @@ class SetEntry {
   /// Zuordnung der Herzfrequenz.
   DateTime? finishedAt;
 
-  double get volume => reps * weight;
+  /// Bewegte Masse; Unterstützung (negatives Gewicht) zählt als 0.
+  double get volume => weight > 0 ? reps * weight : 0;
 
   SetEntry copy() => SetEntry(
       reps: reps, weight: weight, done: done, durationSec: durationSec, finishedAt: finishedAt);

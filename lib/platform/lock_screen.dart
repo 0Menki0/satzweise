@@ -102,10 +102,10 @@ LockContent? lockContent(AppController c) {
         [LockAction('done', 'Satz beenden', primary: true)],
       ], wide: _undo);
     case Phase.log:
-      final step = fmtKg(e!.step);
+      final step = fmtW(e!, e.step);
       return timed('Wie lief Satz $n? ${setLabel(e, s!.reps, s.weight)}', w.exercise!, LockStatus.resting, [
         const [LockAction('repsMinus', '− Wdh.'), LockAction('repsPlus', '+ Wdh.'), LockAction('cont', 'Weiter', primary: true)],
-        [LockAction('weightMinus', '− $step kg'), LockAction('weightPlus', '+ $step kg'), const LockAction('end', 'Übung beenden')],
+        [LockAction('weightMinus', '− $step'), LockAction('weightPlus', '+ $step'), const LockAction('end', 'Übung beenden')],
       ]);
     case Phase.rest:
       return timed('Pause · danach Satz $n', '${w.exercise}: ${label(s!)}', LockStatus.resting, const [

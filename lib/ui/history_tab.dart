@@ -141,9 +141,9 @@ class _HistoryTabState extends State<HistoryTab> {
       final bw = e?.bodyweight ?? false;
       final pts = [
         for (final x in logsOf(n).where((x) => keep(x.log)))
-          (x.date, bw ? x.log.sets.map((s) => s.reps.toDouble()).reduce(math.max) : x.log.topSet.weight),
+          (x.date, bw ? x.log.sets.map((s) => s.reps.toDouble()).reduce(math.max) : toUnit(e, x.log.topSet.weight)),
       ];
-      return _Series(n, color[n]!, pts.length > 12 ? pts.sublist(pts.length - 12) : pts, bw);
+      return _Series(n, color[n]!, pts.length > 12 ? pts.sublist(pts.length - 12) : pts, bw, unitOf(e));
     }
 
     final all = [for (final n in sel) series(n)];
@@ -201,10 +201,10 @@ class _HistoryTabState extends State<HistoryTab> {
       ],
       const SizedBox(height: 10),
       for (final x in all)
-        if (x.points.isNotEmpty) _SeriesKpi(x: x, multi: !single, best: single ? logsOf(x.name).map((l) => best1rm(l.log.sets)).fold<double>(0, math.max) : null),
+        if (x.points.isNotEmpty) _SeriesKpi(x: x, multi: !single, best: single ? toUnit(c.tryExercise(x.name), logsOf(x.name).map((l) => best1rm(l.log.sets)).fold<double>(0, math.max)) : null),
       if (kgSeries.any((x) => x.points.length >= 2)) ...[
         const SizedBox(height: 6),
-        Text('Top-Gewicht in kg', style: TextStyle(fontSize: 12, color: col.mute)),
+        Text('Top-Gewicht in ${{for (final x in kgSeries) x.unit}.join(' / ')}', style: TextStyle(fontSize: 12, color: col.mute)),
         SizedBox(height: 200, child: CustomPaint(painter: _LineChart(kgSeries, col), size: Size.infinite)),
       ],
       if (repSeries.any((x) => x.points.length >= 2)) ...[
@@ -252,8 +252,11 @@ class _HistoryTabState extends State<HistoryTab> {
 }
 
 class _Series {
-  _Series(this.name, this.color, this.points, this.reps);
+  _Series(this.name, this.color, this.points, this.reps, this.unit);
   final String name;
+
+  /// kg oder lbs.
+  final String unit;
   final Color color;
   final List<(DateTime, double)> points;
 
@@ -271,8 +274,8 @@ class _SeriesKpi extends StatelessWidget {
   Widget build(BuildContext context) {
     final col = AppColors.of(context);
     final first = x.points.first.$2, last = x.points.last.$2, d = last - first;
-    String v(double n) => x.reps ? '${n.round()} Wdh.' : '${fmtKg(n)} kg';
-    final change = '${d >= 0 ? '+' : ''}${x.reps ? '${d.round()} Wdh.' : '${fmtKg(d)} kg'} in ${x.points.length} Einheiten';
+    String v(double n) => x.reps ? '${n.round()} Wdh.' : '${fmtKg((n * 10).round() / 10)} ${x.unit}';
+    final change = '${d >= 0 ? '+' : '−'}${x.reps ? '${d.abs().round()} Wdh.' : v(d.abs())} in ${x.points.length} Einheiten';
     if (!multi) {
       return Row(children: [
         Expanded(

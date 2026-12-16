@@ -75,4 +75,28 @@ void main() {
     expect(suggestionFor(Muscle.calves, ex, null)?.exercise.name, 'Wadenheben');
     expect(suggestionFor(Muscle.chest, ex, null), null);
   });
+
+  test('Finger auf der Pulskurve: Puls und was gerade lief', () {
+    final s = _s(_t0, [
+      ExerciseLog(exercise: 'Bankdrücken', warmupStart: _t0, sets: [
+        SetEntry(reps: 8, weight: 50, done: true, durationSec: 30, finishedAt: _t0.add(const Duration(seconds: 150))),
+        SetEntry(reps: 8, weight: 50, done: true, durationSec: 30, finishedAt: _t0.add(const Duration(seconds: 300))),
+      ]),
+      ExerciseLog(exercise: 'Latzug', warmupStart: _t0.add(const Duration(seconds: 400)), sets: [
+        SetEntry(reps: 8, weight: 50, done: true, durationSec: 30, finishedAt: _t0.add(const Duration(seconds: 500))),
+      ]),
+    ])..hr.addAll([0, 90, 10, 95, 130, 140, 140, 150]);
+    final st = timeline(s);
+    expect(stepLabelAt(st, 60), 'Bankdrücken, Aufwärmen');
+    expect(stepLabelAt(st, 135), 'Bankdrücken, Satz 1');
+    expect(stepLabelAt(st, 200), 'Pause');
+    expect(stepLabelAt(st, 280), 'Bankdrücken, Satz 2');
+    expect(stepLabelAt(st, 350), 'Pause', reason: 'zwischen zwei Übungen');
+    expect(stepLabelAt(st, 420), 'Latzug, Aufwärmen');
+    expect(stepLabelAt(st, 900), 'Ende');
+    final hr = heartRate(s);
+    expect(hrAt(hr, 137), 150);
+    expect(hrAt(hr, 4), 90);
+    expect(hrAt(hr, 70), null, reason: 'kein Wert in der Nähe');
+  });
 }

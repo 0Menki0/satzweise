@@ -336,18 +336,25 @@ class _LogView extends StatelessWidget {
 
   /// Gewicht von Hand eintragen: Tipp auf die Zahl.
   Future<void> _enterWeight(BuildContext context, Exercise e, double current) async {
-    final t = TextEditingController(text: current == 0 && e.bodyweight ? '' : fmtKg(current));
+    final t = TextEditingController(text: current == 0 && e.bodyweight ? '' : fmtNum(e, current));
     final v = await showDialog<double>(
       context: context,
       builder: (ctx) {
-        void ok() => Navigator.pop(ctx, double.tryParse(t.text.trim().replaceAll(',', '.')) ?? (t.text.trim().isEmpty ? 0 : null));
+        void ok() {
+          final v = double.tryParse(t.text.trim().replaceAll(',', '.').replaceAll('−', '-')) ?? (t.text.trim().isEmpty ? 0 : null);
+          Navigator.pop(ctx, v == null ? null : fromUnit(e, v));
+        }
+
         return AlertDialog(
           title: Text(e.bodyweight ? 'Zusatzgewicht' : 'Gewicht'),
           content: TextField(
             controller: t,
             autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(suffixText: 'kg', hintText: e.bodyweight ? '0 = ohne' : null),
+            keyboardType: TextInputType.numberWithOptions(decimal: true, signed: e.bodyweight),
+            decoration: InputDecoration(
+                suffixText: unitOf(e),
+                hintText: e.bodyweight ? '0 = ohne' : null,
+                helperText: e.bodyweight ? 'Minus = Unterstützung, z. B. Band' : null),
             onSubmitted: (_) => ok(),
           ),
           actions: [
@@ -381,8 +388,10 @@ class _LogView extends StatelessWidget {
           onPlus: () => c.changeReps(1)),
       const SizedBox(height: 10),
       StepField(
-          value: e.bodyweight && s.weight == 0 ? 'KG' : fmtKg(s.weight),
-          unit: e.bodyweight ? (s.weight == 0 ? 'Körpergewicht' : 'kg Zusatz') : 'kg · tippen zum Eintippen',
+          value: e.bodyweight && s.weight == 0 ? 'KG' : '${s.weight < 0 ? '−' : ''}${fmtNum(e, s.weight.abs())}',
+          unit: e.bodyweight
+              ? (s.weight == 0 ? 'Körpergewicht' : (s.weight > 0 ? '${unitOf(e)} Zusatz' : '${unitOf(e)} Unterstützung'))
+              : '${unitOf(e)} · tippen zum Eintippen',
           semantics: 'Gewicht',
           onTapValue: () => _enterWeight(context, e, s.weight),
           onMinus: () => c.changeWeight(-1),

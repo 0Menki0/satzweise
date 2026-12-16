@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:intl/intl.dart' show DateFormat;
@@ -80,11 +81,7 @@ class _Body extends StatelessWidget {
             ? Text('Kein Puls: Dieses Training lief ohne Uhr oder mit einer älteren Version.',
                 style: TextStyle(fontSize: 13, color: col.mute))
             : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(
-                  height: 150,
-                  child: CustomPaint(
-                      size: Size.infinite, painter: _HrChart(hr, steps, s.durationSec, col.line, col.mute)),
-                ),
+                _HrScrub(hr: hr, steps: steps, total: s.durationSec),
                 const SizedBox(height: 6),
                 Wrap(spacing: 14, children: [
                   _legend(_setBand, 'Satz', col),
@@ -224,18 +221,89 @@ class _StepRow extends StatelessWidget {
 }
 
 /// Pulskurve mit Sätzen (rot) und Aufwärmen (beige) als Streifen.
-class _HrChart extends CustomPainter {
-  _HrChart(this.hr, this.steps, this.total, this.grid, this.mute);
+/// Pulskurve, über die man mit dem Finger fährt: Puls, Zeit und was gerade
+/// lief (Übung und Satz, Aufwärmen oder Pause).
+class _HrScrub extends StatefulWidget {
+  const _HrScrub({required this.hr, required this.steps, required this.total});
   final List<(int, int)> hr;
   final List<TimelineStep> steps;
   final int total;
-  final Color grid, mute;
+
+  @override
+  State<_HrScrub> createState() => _HrScrubState();
+}
+
+class _HrScrubState extends State<_HrScrub> {
+  int? cursor;
+  Timer? _hide;
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    super.dispose();
+  }
+
+  void _at(double dx, double width) {
+    _hide?.cancel();
+    final t1 = _HrChart.span(widget.hr, widget.total);
+    final w = width - _HrChart.left - _HrChart.right;
+    setState(() => cursor = ((dx - _HrChart.left) / w * t1).clamp(0, t1).round());
+  }
+
+  // Nach dem Loslassen bleibt die Anzeige kurz stehen.
+  void _release() {
+    _hide?.cancel();
+    _hide = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => cursor = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final col = AppColors.of(context);
+    return LayoutBuilder(builder: (context, box) {
+      final width = box.maxWidth;
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (d) => _at(d.localPosition.dx, width),
+        onHorizontalDragUpdate: (d) => _at(d.localPosition.dx, width),
+        onHorizontalDragEnd: (_) => _release(),
+        onHorizontalDragCancel: _release,
+        onTapDown: (d) => _at(d.localPosition.dx, width),
+        onTapUp: (_) => _release(),
+        child: SizedBox(
+          height: 180,
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _HrChart(widget.hr, widget.steps, widget.total, col.line, col.mute,
+                cursor: cursor, ink: col.ink, surface: col.surface),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _HrChart extends CustomPainter {
+  _HrChart(this.hr, this.steps, this.total, this.grid, this.mute, {this.cursor, this.ink = Colors.black, this.surface = Colors.white});
+  final List<(int, int)> hr;
+  final List<TimelineStep> steps;
+  final int total;
+  final Color grid, mute, ink, surface;
+
+  /// Sekunde unter dem Finger; null = keine Anzeige.
+  final int? cursor;
+
+  static const left = 4.0, right = 26.0, top = 36.0, bottom = 16.0;
+
+  /// Dargestellte Dauer in Sekunden.
+  static double span(List<(int, int)> hr, int total) =>
+      [total, if (hr.isNotEmpty) hr.last.$1].reduce((a, b) => a > b ? a : b).toDouble();
 
   @override
   void paint(Canvas canvas, Size size) {
-    const left = 4.0, right = 26.0, top = 6.0, bottom = 16.0;
     final w = size.width - left - right, h = size.height - top - bottom;
-    final t1 = [total, if (hr.isNotEmpty) hr.last.$1].reduce((a, b) => a > b ? a : b).toDouble();
+    final t1 = span(hr, total);
     var lo = hr.map((e) => e.$2).reduce((a, b) => a < b ? a : b), hi = hr.map((e) => e.$2).reduce((a, b) => a > b ? a : b);
     lo = ((lo - 10) ~/ 20) * 20;
     hi = ((hi + 29) ~/ 20) * 20;
@@ -280,10 +348,48 @@ class _HrChart extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.8
           ..strokeJoin = StrokeJoin.round);
+    final c = cursor;
+    if (c == null) {
+      final hint = TextPainter(
+          text: TextSpan(text: 'Mit dem Finger über die Kurve fahren', style: TextStyle(fontSize: 11, color: mute)),
+          textDirection: TextDirection.ltr)
+        ..layout(maxWidth: size.width);
+      hint.paint(canvas, Offset(left, (top - hint.height) / 2));
+      return;
+    }
+    // Senkrechte Linie, Punkt auf der Kurve und oben ein Kästchen.
+    final cx = x(c);
+    canvas.drawLine(Offset(cx, top), Offset(cx, top + h), Paint()
+      ..color = ink.withValues(alpha: .6)
+      ..strokeWidth = 1);
+    final bpm = hrAt(hr, c);
+    if (bpm != null) {
+      canvas.drawCircle(Offset(cx, y(bpm)), 5, Paint()..color = surface);
+      canvas.drawCircle(Offset(cx, y(bpm)), 3.5, Paint()..color = _hrColor);
+    }
+    final what = stepLabelAt(steps, c);
+    final tp = TextPainter(
+      text: TextSpan(children: [
+        TextSpan(text: bpm == null ? '– ' : '$bpm ', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _hrColor)),
+        TextSpan(text: 'bpm · ${clock(c)}\n', style: TextStyle(fontSize: 10, color: mute)),
+        TextSpan(text: what, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: ink)),
+      ]),
+      textDirection: TextDirection.ltr,
+      maxLines: 2,
+      ellipsis: '…',
+    )..layout(maxWidth: size.width - 12);
+    final bw = tp.width + 12, bh = tp.height + 6;
+    final bx = (cx - bw / 2).clamp(0.0, size.width - bw);
+    final r = RRect.fromRectAndRadius(Rect.fromLTWH(bx, 0, bw, bh), const Radius.circular(6));
+    canvas.drawRRect(r, Paint()..color = surface);
+    canvas.drawRRect(r, Paint()
+      ..color = grid
+      ..style = PaintingStyle.stroke);
+    tp.paint(canvas, Offset(bx + 6, 3));
   }
 
   @override
-  bool shouldRepaint(_HrChart old) => old.hr != hr || old.total != total;
+  bool shouldRepaint(_HrChart old) => old.hr != hr || old.total != total || old.cursor != cursor || old.ink != ink;
 }
 
 Future<void> _confirmDelete(BuildContext context, AppController c, Session s) async {

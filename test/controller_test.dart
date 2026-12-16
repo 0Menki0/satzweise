@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:satzweise/data/models.dart';
 import 'package:satzweise/data/store.dart';
+import 'package:satzweise/logic/coach.dart';
 import 'package:satzweise/logic/controller.dart';
 import 'package:satzweise/logic/workout.dart';
 import 'package:satzweise/platform/lock_screen.dart';
@@ -455,5 +456,67 @@ void main() {
     expect(c.sessions.single.items.single.warmupStart, isNotNull);
     runLockAction(c, 'hr:${t0 + 290}:10:120');
     expect(c.sessions.single.hr.sublist(c.sessions.single.hr.length - 2), [290, 120]);
+  });
+
+  test('Körpergewicht: Gewicht auch ins Minus (Unterstützung durch Band)', () {
+    c.startWorkout('gk');
+    c.pickExercise('Klimmzüge');
+    c.startSet();
+    c.completeSet();
+    final s = c.workout!.currentSet!;
+    expect(s.weight, 0);
+    c.changeWeight(-1);
+    c.changeWeight(-1);
+    expect(s.weight, -5);
+    expect(setLabel(c.exercise('Klimmzüge'), s.reps, s.weight), '${s.reps} Wdh. − 5 kg');
+    c.setWeight(-20);
+    expect(s.weight, -20);
+    expect(s.volume, 0, reason: 'Unterstützung zählt nicht als bewegte Masse');
+    // Ohne Körpergewicht bleibt es bei 0 als Untergrenze.
+    c.endExercise();
+    c.rate(Rating.passend);
+    c.pickExercise('Bankdrücken');
+    c.startSet();
+    c.completeSet();
+    c.setWeight(-5);
+    expect(c.workout!.currentSet!.weight, greaterThanOrEqualTo(0));
+  });
+
+  test('Empfehlung mit Unterstützung bleibt im Minus', () {
+    final e = c.exercise('Klimmzüge');
+    final r = recommend(e, [SetEntry(reps: 6, weight: -10, done: true), SetEntry(reps: 5, weight: -10, done: true)], Rating.passend);
+    expect(r.weight, -10);
+  });
+
+  test('Übung in lbs: Anzeige und Eingabe in Pfund, gespeichert in kg', () {
+    final e = c.exercise('Bankdrücken');
+    e.nextWeight = 40;
+    c.editExercise('Bankdrücken', machine: '', note: '', lbs: true);
+    expect(e.lbs, isTrue);
+    expect(toUnit(e, e.step), closeTo(5, 0.001), reason: '2,5 kg werden zu 5 lbs');
+    expect(toUnit(e, e.nextWeight!), closeTo(90, 0.001), reason: '40 kg = 88,2 lbs, gerundet auf 5 lbs');
+    expect(weightText(e, e.nextWeight!), '90 lbs');
+    c.startWorkout('torso');
+    c.pickExercise('Bankdrücken');
+    c.startSet();
+    c.completeSet();
+    c.setWeight(fromUnit(e, 100));
+    c.changeWeight(1);
+    expect(fmtW(e, c.workout!.currentSet!.weight), '105 lbs');
+    expect(setLabel(e, 8, c.workout!.currentSet!.weight), '8 × 105 lbs');
+    // Zurück auf kg: glatte kg-Werte.
+    c.editExercise('Bankdrücken', machine: '', note: '', lbs: false);
+    expect(e.step, 2.5);
+    expect(fmtW(e, e.nextWeight!), '40 kg');
+  });
+
+  test('eigene Übung in lbs und mit Unterstützung anlegen', () {
+    expect(c.addCustomExercise(name: 'Dips Band', group: MuscleGroup.brust, repMin: 6, repMax: 10, startWeight: -20, step: 5,
+        bodyweight: true, lbs: true), isNull);
+    final e = c.exercise('Dips Band');
+    expect(weightText(e, e.startWeight), 'KG − 20 lbs');
+    expect(e.startWeight, closeTo(-9.07, 0.01));
+    expect(c.addCustomExercise(name: 'Presse X', group: MuscleGroup.beine, repMin: 6, repMax: 10, startWeight: -20, step: 5),
+        isNotNull, reason: 'ohne Körpergewicht kein Minus');
   });
 }

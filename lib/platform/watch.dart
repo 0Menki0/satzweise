@@ -68,8 +68,10 @@ Map<String, Object?> watchContent(AppController c) {
         'ex': e.name,
         'no': w.current + 1,
         'reps': s.reps,
-        'w': s.weight,
-        'step': e.step,
+        // In der Einheit der Übung (kg oder lbs), auf eine Nachkommastelle.
+        'w': (toUnit(e, s.weight) * 10).round() / 10,
+        'step': (toUnit(e, e.step) * 10).round() / 10,
+        if (e.lbs) 'unit': 'lbs',
         'bw': e.bodyweight,
         'rest': w.restSec,
         'doneCount': w.doneSets.length,

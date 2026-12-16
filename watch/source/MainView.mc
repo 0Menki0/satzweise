@@ -57,6 +57,11 @@ class MainView extends WatchUi.View {
         return m.format("%d") + ":" + s.format("%02d");
     }
 
+    // Einheit der Übung (kg oder lbs); das Handy rechnet schon um.
+    static function unit(set as Dictionary) as String {
+        return SatzweiseApp.str(set["unit"], "kg");
+    }
+
     static function kg(w as Float) as String {
         var r = Math.round(w * 100) / 100.0;
         var t = (r == r.toNumber()) ? r.toNumber().format("%d") : r.format("%.2f");
@@ -71,12 +76,16 @@ class MainView extends WatchUi.View {
     }
 
     static function setText(set as Dictionary) as String {
-        var reps = (set["reps"] as Number).format("%d");
-        var w = set["w"] as Float;
+        var reps = SatzweiseApp.num(set["reps"], 0).format("%d");
+        var w = SatzweiseApp.flt(set["w"]);
+        var u = unit(set);
         if (set["bw"] == true) {
-            return w == 0 ? reps + " Wdh." : reps + " Wdh. + " + kg(w) + " kg";
+            if (w == 0) {
+                return reps + " Wdh.";
+            }
+            return reps + " Wdh. " + (w > 0 ? "+ " : "- ") + kg(w.abs()) + " " + u;
         }
-        return reps + " × " + kg(w) + " kg";
+        return reps + " × " + kg(w) + " " + u;
     }
 
     function press(id as String) as Void {
@@ -103,10 +112,10 @@ class MainView extends WatchUi.View {
         var p = _app.phase();
 
         // Kopf: Tag, Gesamtzeit; darunter Senden, offline oder Puls.
-        var head = s["day"] != null ? s["day"] as String : "Satzweise";
-        if (!p.equals("idle") && s["startS"] != null) {
+        var head = SatzweiseApp.str(s["day"], "Satzweise");
+        if (!p.equals("idle") && SatzweiseApp.num(s["startS"], 0) > 0) {
             var timed = p.equals("warmup") || p.equals("set") || p.equals("log") || p.equals("rest");
-            var total = now - (s["startS"] as Number);
+            var total = now - SatzweiseApp.num(s["startS"], now);
             // Ohne laufende Uhr nur Minuten: dann muss nicht jede Sekunde
             // neu gezeichnet werden.
             head = head + " · " + (timed ? clock(total) : (total / 60).format("%d") + " min");
@@ -129,7 +138,7 @@ class MainView extends WatchUi.View {
             dc.drawText(cx, 62, Graphics.FONT_XTINY, line2, Graphics.TEXT_JUSTIFY_CENTER);
         }
 
-        var set = s["set"] as Dictionary?;
+        var set = s["set"] instanceof Dictionary ? s["set"] as Dictionary : null;
         if (p.equals("idle")) {
             drawStart(dc, s, w, h);
         } else if (set != null && p.equals("warmup")) {
@@ -166,7 +175,7 @@ class MainView extends WatchUi.View {
         var picked = _app.pickedPlace;
         if (picked == null) {
             text(dc, cx, 112, Graphics.FONT_SMALL, "Wo trainierst du?", Graphics.COLOR_WHITE);
-            var usual = s["place"] != null ? s["place"] as String : "studio";
+            var usual = SatzweiseApp.str(s["place"], "studio");
             var studio = {"id" => "place:studio", "label" => "Studio", "p" => usual.equals("studio")};
             var home = {"id" => "place:home", "label" => "Daheim", "p" => usual.equals("home")};
             button(dc, studio, (w - 300) / 2, 160, 300, 66, w, h, Graphics.FONT_MEDIUM);
@@ -175,14 +184,17 @@ class MainView extends WatchUi.View {
         }
         text(dc, cx, 100, Graphics.FONT_XTINY, picked.equals("home") ? "Daheim" : "Studio", MUTE);
         text(dc, cx, 128, Graphics.FONT_SMALL, "Was trainierst du?", Graphics.COLOR_WHITE);
-        var days = s["days"] as Array?;
-        if (days == null) {
+        if (!(s["days"] instanceof Array)) {
             return;
         }
+        var days = s["days"] as Array;
         var y = 160;
         for (var i = 0; i < days.size() && i < 3; i++) {
+            if (!(days[i] instanceof Dictionary)) {
+                continue;
+            }
             var d = days[i] as Dictionary;
-            button(dc, {"id" => "go:" + (d["id"] as String) + ":" + picked, "label" => d["label"], "p" => d["p"] == true},
+            button(dc, {"id" => "go:" + SatzweiseApp.str(d["id"], "gk") + ":" + picked, "label" => d["label"], "p" => d["p"] == true},
                 (w - 300) / 2, y, 300, 60, w, h, Graphics.FONT_SMALL);
             y += 68;
         }
@@ -191,9 +203,10 @@ class MainView extends WatchUi.View {
     // 4 Aufwärmen: Zeit läuft, geplanter erster Satz, „Satz starten“.
     private function drawWarmup(dc as Graphics.Dc, s as Dictionary, set as Dictionary, now as Number, w as Number, h as Number) as Void {
         var cx = w / 2;
-        text(dc, cx, 102, Graphics.FONT_SMALL, set["ex"] as String, Graphics.COLOR_WHITE);
+        text(dc, cx, 102, Graphics.FONT_SMALL, SatzweiseApp.str(set["ex"], ""), Graphics.COLOR_WHITE);
         text(dc, cx, 132, Graphics.FONT_XTINY, "Aufwärmen", MUTE);
-        var start = s["warmupS"] != null ? s["warmupS"] as Number : now;
+        var start = SatzweiseApp.num(s["warmupS"], 0);
+        start = start > 0 ? start : now;
         text(dc, cx, 178, Graphics.FONT_NUMBER_MEDIUM, clock(now - start), BLUE);
         text(dc, cx, 232, Graphics.FONT_XTINY, "1. Satz: " + setText(set), Graphics.COLOR_WHITE);
         button(dc, {"id" => "startSet", "label" => "Satz starten", "p" => true}, (w - 300) / 2, 268, 300, 72, w, h, Graphics.FONT_MEDIUM);
@@ -202,10 +215,11 @@ class MainView extends WatchUi.View {
     // 5 Satz läuft: Übung, Zeit, Puls (oben), „Satz beenden“.
     private function drawSet(dc as Graphics.Dc, s as Dictionary, set as Dictionary, now as Number, w as Number, h as Number) as Void {
         var cx = w / 2;
-        text(dc, cx, 106, Graphics.FONT_SMALL, (set["ex"] as String) + " · Satz " + (set["no"] as Number).format("%d"), Graphics.COLOR_WHITE);
+        text(dc, cx, 106, Graphics.FONT_SMALL, SatzweiseApp.str(set["ex"], "") + " · Satz " + SatzweiseApp.num(set["no"], 1).format("%d"), Graphics.COLOR_WHITE);
         var fresh = now - _app.restFinishedAt < 5;
         text(dc, cx, 138, Graphics.FONT_XTINY, fresh ? "Pause vorbei · los!" : "geplant " + setText(set), fresh ? GREEN : MUTE);
-        var start = s["setStartS"] != null ? s["setStartS"] as Number : now;
+        var start = SatzweiseApp.num(s["setStartS"], 0);
+        start = start > 0 ? start : now;
         text(dc, cx, 196, Graphics.FONT_NUMBER_HOT, clock(now - start), 0xFF6A62);
         button(dc, {"id" => "done", "label" => "Satz beenden", "p" => true}, (w - 300) / 2, 268, 300, 72, w, h, Graphics.FONT_MEDIUM);
     }
@@ -213,11 +227,11 @@ class MainView extends WatchUi.View {
     // Ring am Rand: Pause läuft rückwärts.
     private function ring(dc as Graphics.Dc, s as Dictionary, now as Number, w as Number, h as Number) as Number {
         var cx = w / 2;
-        var end = s["restEndS"] as Number;
+        var end = SatzweiseApp.num(s["restEndS"], 0);
         if (end <= 0) {
             return 0;
         }
-        var start = s["restStartS"] as Number;
+        var start = SatzweiseApp.num(s["restStartS"], end);
         var total = end - start;
         var left = end - now;
         if (total > 0) {
@@ -239,9 +253,10 @@ class MainView extends WatchUi.View {
         var cx = w / 2;
         var left = ring(dc, s, now, w, h);
         text(dc, cx, 100, Graphics.FONT_XTINY, "Pause " + clock(left), BLUE);
-        text(dc, cx, 126, Graphics.FONT_SMALL, "Wie lief Satz " + (set["no"] as Number).format("%d") + "?", Graphics.COLOR_WHITE);
-        stepper(dc, "repsMinus", "repsPlus", (set["reps"] as Number).format("%d") + " Wdh.", 150, w, h);
-        var wl = set["bw"] == true && (set["w"] as Float) == 0 ? "KG" : kg(set["w"] as Float) + " kg";
+        text(dc, cx, 126, Graphics.FONT_SMALL, "Wie lief Satz " + SatzweiseApp.num(set["no"], 1).format("%d") + "?", Graphics.COLOR_WHITE);
+        stepper(dc, "repsMinus", "repsPlus", SatzweiseApp.num(set["reps"], 0).format("%d") + " Wdh.", 150, w, h);
+        var wv = SatzweiseApp.flt(set["w"]);
+        var wl = set["bw"] == true && wv == 0 ? "KG" : (wv < 0 ? "- " + kg(wv.abs()) : kg(wv)) + " " + unit(set);
         stepper(dc, "weightMinus", "weightPlus", wl, 206, w, h);
         button(dc, {"id" => "cont", "label" => "Weiter", "p" => true}, (w - 260) / 2, 264, 260, 56, w, h, Graphics.FONT_MEDIUM);
         button(dc, {"id" => "end", "label" => "Übung beenden"}, (w - 200) / 2, 328, 200, 42, w, h, Graphics.FONT_XTINY);
@@ -251,7 +266,7 @@ class MainView extends WatchUi.View {
     private function drawRest(dc as Graphics.Dc, s as Dictionary, set as Dictionary, now as Number, w as Number, h as Number) as Void {
         var cx = w / 2;
         var left = ring(dc, s, now, w, h);
-        text(dc, cx, 102, Graphics.FONT_XTINY, "danach Satz " + (set["no"] as Number).format("%d") + " · " + setText(set), MUTE);
+        text(dc, cx, 102, Graphics.FONT_XTINY, "danach Satz " + SatzweiseApp.num(set["no"], 1).format("%d") + " · " + setText(set), MUTE);
         text(dc, cx, 158, Graphics.FONT_NUMBER_HOT, clock(left), BLUE);
         var bw = 140;
         var gap = 12;
@@ -264,16 +279,23 @@ class MainView extends WatchUi.View {
     // Übung wählen, Rückmeldung, Abschluss: Knöpfe untereinander.
     private function drawList(dc as Graphics.Dc, s as Dictionary, w as Number, h as Number) as Void {
         var cx = w / 2;
-        text(dc, cx, 104, Graphics.FONT_SMALL, s["title"] != null ? s["title"] as String : "", Graphics.COLOR_WHITE);
-        if (s["text"] != null && (s["text"] as String).length() > 0) {
-            text(dc, cx, 134, Graphics.FONT_XTINY, s["text"] as String, MUTE);
+        text(dc, cx, 104, Graphics.FONT_SMALL, SatzweiseApp.str(s["title"], ""), Graphics.COLOR_WHITE);
+        var sub = SatzweiseApp.str(s["text"], "");
+        if (sub.length() > 0) {
+            text(dc, cx, 134, Graphics.FONT_XTINY, sub, MUTE);
         }
         var list = [] as Array<Dictionary>;
-        var rows = s["rows"] as Array?;
-        if (rows != null) {
+        if (s["rows"] instanceof Array) {
+            var rows = s["rows"] as Array;
             for (var r = 0; r < rows.size(); r++) {
+                if (!(rows[r] instanceof Array)) {
+                    continue;
+                }
                 var row = rows[r] as Array;
                 for (var i = 0; i < row.size(); i++) {
+                    if (!(row[i] instanceof Dictionary)) {
+                        continue;
+                    }
                     var b = row[i] as Dictionary;
                     // „Zurück“ liegt auf der unteren Taste.
                     if (!"undo".equals(b["id"])) {
@@ -282,11 +304,11 @@ class MainView extends WatchUi.View {
                 }
             }
         }
-        var wide = s["wide"] as Dictionary?;
+        var wide = s["wide"] instanceof Dictionary ? s["wide"] as Dictionary : null;
         var n = list.size() > 3 ? 3 : list.size();
         var y = 160;
         for (var i = 0; i < n; i++) {
-            var long = (list[i]["label"] as String).length() > 15;
+            var long = SatzweiseApp.str(list[i]["label"], "").length() > 15;
             button(dc, list[i], (w - 300) / 2, y, 300, 56, w, h, long ? Graphics.FONT_TINY : Graphics.FONT_SMALL);
             y += 62;
         }
@@ -314,13 +336,13 @@ class MainView extends WatchUi.View {
             x += (bw - maxW) / 2;
             bw = maxW;
         }
-        var id = b["id"] as String;
+        var id = SatzweiseApp.str(b["id"], "");
         var isPrimary = b["p"] == true;
         var lit = pressedId != null && id.equals(pressedId) && System.getTimer() - pressedAt < 400;
         dc.setColor(lit ? PRESSED : (isPrimary ? RED : GREY), Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(x, y, bw, bh, 16);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x + bw / 2, y + bh / 2, font, b["label"] as String, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(x + bw / 2, y + bh / 2, font, SatzweiseApp.str(b["label"], ""), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         hits.add(new Hit(x, y, bw, bh, id));
         if (isPrimary) {
             primary = id;

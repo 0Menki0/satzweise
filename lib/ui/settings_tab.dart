@@ -28,14 +28,21 @@ class _SettingsTabState extends State<SettingsTab> {
 
   Future<void> _edit(Exercise e) async {
     final m = TextEditingController(text: e.machine), n = TextEditingController(text: e.note);
+    var lbs = e.lbs;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(e.name),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: m, decoration: const InputDecoration(labelText: 'Standard-Gerät Nr.')),
-          TextField(controller: n, decoration: const InputDecoration(labelText: 'Standard-Notiz', hintText: 'z. B. Sitz Stufe 4')),
-        ]),
+        content: StatefulBuilder(
+          builder: (ctx, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            TextField(controller: m, decoration: const InputDecoration(labelText: 'Standard-Gerät Nr.')),
+            TextField(controller: n, decoration: const InputDecoration(labelText: 'Standard-Notiz', hintText: 'z. B. Sitz Stufe 4')),
+            const SizedBox(height: 16),
+            Text('Gewicht in', style: TextStyle(fontSize: 12, color: AppColors.of(ctx).mute)),
+            const SizedBox(height: 6),
+            UnitSwitch(lbs: lbs, onChanged: (v) => set(() => lbs = v)),
+          ]),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
           FilledButton(
@@ -45,7 +52,7 @@ class _SettingsTabState extends State<SettingsTab> {
         ],
       ),
     );
-    if (ok == true) widget.c.editExercise(e.name, machine: m.text, note: n.text);
+    if (ok == true) widget.c.editExercise(e.name, machine: m.text, note: n.text, lbs: lbs);
   }
 
   Future<void> _create([String name = '']) async {
@@ -142,7 +149,7 @@ class _ExerciseRow extends StatelessWidget {
               MachineBadge(e.machine),
             ]),
             Text(
-                '${e.repMin}–${e.repMax} Wdh.${e.bodyweight ? ' · Körpergewicht' : ' · +${fmtKg(e.step)} kg'}'
+                '${e.repMin}–${e.repMax} Wdh.${e.bodyweight ? ' · Körpergewicht' : ' · +${fmtW(e, e.step)}'}'
                 '${e.home ? ' · auch daheim' : ''}${e.custom ? ' · eigene' : ''}${e.note.isEmpty ? '' : ' · ${e.note}'}',
                 style: TextStyle(fontSize: 13, color: col.mute)),
             if (counts.isNotEmpty)
@@ -232,10 +239,10 @@ class _CreateExercisePageState extends State<_CreateExercisePage> {
   final machine = TextEditingController(), note = TextEditingController();
   MuscleGroup group = MuscleGroup.brust;
   String? pictogram;
-  bool home = false, bodyweight = false;
+  bool home = false, bodyweight = false, lbs = false;
   String? error;
 
-  double? _num(TextEditingController t) => double.tryParse(t.text.replaceAll(',', '.'));
+  double? _num(TextEditingController t) => double.tryParse(t.text.replaceAll(',', '.').replaceAll('−', '-'));
 
   void _save() {
     final err = widget.c.addCustomExercise(
@@ -250,6 +257,7 @@ class _CreateExercisePageState extends State<_CreateExercisePage> {
       pictogram: pictogram,
       home: home,
       bodyweight: bodyweight,
+      lbs: lbs,
     );
     if (err != null) {
       setState(() => error = err);
@@ -262,6 +270,9 @@ class _CreateExercisePageState extends State<_CreateExercisePage> {
   Widget build(BuildContext context) {
     InputDecoration d(String l, [String? h]) => InputDecoration(labelText: l, hintText: h, border: const OutlineInputBorder());
     final numbers = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))];
+    // Mit Körpergewicht darf das Startgewicht negativ sein (Unterstützung).
+    final signed = [FilteringTextInputFormatter.allow(RegExp(r'[-−0-9,.]'))];
+    final u = lbs ? 'lbs' : 'kg';
     final preview = pictogram ?? pictogramFor(Exercise(name: name.text, group: group, repMin: 1, repMax: 1, step: 1, startWeight: 0), name.text);
     return Scaffold(
       appBar: AppBar(title: const Text('Eigene Übung')),
@@ -289,17 +300,25 @@ class _CreateExercisePageState extends State<_CreateExercisePage> {
           Expanded(
               child: TextField(
                   controller: weight,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: numbers,
-                  decoration: d('Startgewicht kg'))),
+                  keyboardType: bodyweight ? const TextInputType.numberWithOptions(decimal: true, signed: true) : const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: bodyweight ? signed : numbers,
+                  decoration: d(bodyweight ? 'Zusatzgewicht $u' : 'Startgewicht $u', bodyweight ? 'minus = Unterstützung' : null))),
           const SizedBox(width: 8),
           Expanded(
               child: TextField(
                   controller: step,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: numbers,
-                  decoration: d('Steigerung kg'))),
+                  decoration: d('Steigerung $u'))),
         ]),
+        const SizedBox(height: 12),
+        UnitSwitch(
+            lbs: lbs,
+            onChanged: (v) => setState(() {
+                  lbs = v;
+                  // Übliche Steigerung der Einheit vorschlagen.
+                  if (step.text == (v ? '2,5' : '5')) step.text = v ? '5' : '2,5';
+                })),
         const SizedBox(height: 12),
         Row(children: [
           SizedBox(width: 120, child: TextField(controller: machine, decoration: d('Gerät Nr.', 'optional'))),
@@ -325,7 +344,7 @@ class _CreateExercisePageState extends State<_CreateExercisePage> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Mit Körpergewicht'),
-          subtitle: const Text('Startgewicht = Zusatzgewicht, meist 0'),
+          subtitle: const Text('Zusatzgewicht, meist 0; minus bei Unterstützung (z. B. Band)'),
           value: bodyweight,
           onChanged: (v) => setState(() {
             bodyweight = v;
@@ -344,4 +363,19 @@ class _CreateExercisePageState extends State<_CreateExercisePage> {
       ]),
     );
   }
+}
+
+/// Umschalter kg / lbs für eine Übung.
+class UnitSwitch extends StatelessWidget {
+  const UnitSwitch({super.key, required this.lbs, required this.onChanged});
+  final bool lbs;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SegmentedButton<bool>(
+        segments: const [ButtonSegment(value: false, label: Text('kg')), ButtonSegment(value: true, label: Text('lbs'))],
+        selected: {lbs},
+        showSelectedIcon: false,
+        onSelectionChanged: (s) => onChanged(s.first),
+      );
 }

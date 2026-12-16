@@ -197,7 +197,7 @@ class AppController extends ChangeNotifier {
         max: max);
   }
 
-  WorkoutSummary summary() => summarize(sessions, workout!.day, workout!.items);
+  WorkoutSummary summary() => summarize(sessions, workout!.day, workout!.items, tryExercise);
 
   bool get restJustFinished => restFinishedAt != null && now.difference(restFinishedAt!).inSeconds < 5;
 
@@ -320,9 +320,10 @@ class AppController extends ChangeNotifier {
     final w = workout!;
     final s = w.currentSet;
     if (s == null) return;
-    final step = exercise(w.exercise!).step;
-    final nw = s.weight + direction * step;
-    if (nw < 0) return;
+    final e = exercise(w.exercise!);
+    final nw = ((s.weight + direction * e.step) * 1000).round() / 1000;
+    // Mit Körpergewicht auch ins Minus: Unterstützung, z. B. Band bei Klimmzügen.
+    if (nw < (e.bodyweight ? -minWeight : 0)) return;
     _snap(direction > 0 ? 'Gewicht erhöht' : 'Gewicht gesenkt');
     s.weight = nw;
     _changed();
@@ -331,10 +332,12 @@ class AppController extends ChangeNotifier {
   /// Gewicht von Hand eintragen (nur in der App, nicht auf dem Sperrbildschirm).
   void setWeight(double kg) {
     final s = workout?.currentSet;
-    if (s == null || kg < 0 || kg > 1000) return;
-    final rounded = (kg * 100).round() / 100;
+    if (s == null) return;
+    final e = exercise(workout!.exercise!);
+    if (kg < (e.bodyweight ? -minWeight : 0) || kg > 1000) return;
+    final rounded = (kg * 1000).round() / 1000;
     if (rounded == s.weight) return;
-    _snap('Gewicht auf ${fmtKg(rounded)} kg gesetzt');
+    _snap('Gewicht auf ${weightText(e, rounded)} gesetzt');
     s.weight = rounded;
     _changed();
   }
@@ -592,12 +595,28 @@ class AppController extends ChangeNotifier {
     _changed();
   }
 
-  void editExercise(String name, {required String machine, required String note}) {
-    exercise(name)
+  void editExercise(String name, {required String machine, required String note, bool? lbs}) {
+    final e = exercise(name)
       ..machine = machine.trim()
       ..note = note.trim();
+    if (lbs != null && lbs != e.lbs) setUnit(e, lbs);
     _changed();
   }
+
+  /// Einheit einer Übung umstellen. Steigerung und nächstes Gewicht werden
+  /// auf glatte Werte der neuen Einheit gerundet (2,5 kg → 5 lbs).
+  static void setUnit(Exercise e, bool lbs) {
+    e.lbs = lbs;
+    final unitStep = lbs ? 2.5 : 1.25;
+    final s = (toUnit(e, e.step) / unitStep).round() * unitStep;
+    e.step = fromUnit(e, s < unitStep ? unitStep : s);
+    double snap(double kg) => fromUnit(e, (toUnit(e, kg) / toUnit(e, e.step)).round() * toUnit(e, e.step));
+    if (e.nextWeight != null) e.nextWeight = snap(e.nextWeight!);
+    e.startWeight = snap(e.startWeight);
+  }
+
+  /// Größte Unterstützung mit Körpergewicht in kg.
+  static const minWeight = 200.0;
 
   /// Legt eine eigene Übung an. Gibt eine Fehlermeldung zurück oder null.
   String? addCustomExercise({
@@ -612,6 +631,7 @@ class AppController extends ChangeNotifier {
     String? pictogram,
     bool home = false,
     bool bodyweight = false,
+    bool lbs = false,
   }) {
     final n = name.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (n.isEmpty) return 'Bitte einen Namen eingeben.';
@@ -619,7 +639,12 @@ class AppController extends ChangeNotifier {
       return '„$n“ gibt es schon. Suche danach und füge sie hinzu.';
     }
     if (repMin <= 0 || repMax < repMin) return 'Wiederholungen: „bis“ muss mindestens „von“ sein.';
-    if (startWeight < 0 || step <= 0) return 'Gewicht und Steigerung prüfen.';
+    if ((startWeight < 0 && !bodyweight) || step <= 0) return 'Gewicht und Steigerung prüfen.';
+    // Eingaben in der Einheit der Übung, gespeichert wird in kg.
+    final f = lbs ? kgPerLb : 1.0;
+    startWeight *= f;
+    step *= f;
+    if (startWeight < -minWeight) return 'Gewicht und Steigerung prüfen.';
     exercises.add(Exercise(
       name: n,
       group: group,
@@ -634,6 +659,7 @@ class AppController extends ChangeNotifier {
       pictogram: pictogram,
       home: home || bodyweight,
       bodyweight: bodyweight,
+      lbs: lbs,
     ));
     _changed();
     return null;

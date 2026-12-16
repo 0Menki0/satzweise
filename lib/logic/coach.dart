@@ -154,17 +154,40 @@ class Recommendation {
   final String reason;
 }
 
-/// Gewicht zur Anzeige; bei Körpergewicht „Körpergewicht“ bzw. „KG + 5 kg“.
-String weightText(Exercise? e, double w) {
-  if (e != null && e.bodyweight) return w == 0 ? 'Körpergewicht' : 'KG + ${fmtKg(w)} kg';
-  return '${fmtKg(w)} kg';
+/// Gewichte werden immer in kg gespeichert; Übungen mit Einheit lbs zeigen
+/// und nehmen sie in Pfund (z. B. Geräte mit Pfund-Beschriftung).
+const kgPerLb = 0.45359237;
+
+String unitOf(Exercise? e) => e?.lbs == true ? 'lbs' : 'kg';
+
+double toUnit(Exercise? e, double kg) => e?.lbs == true ? kg / kgPerLb : kg;
+
+double fromUnit(Exercise? e, double v) => e?.lbs == true ? v * kgPerLb : v;
+
+/// Zahl in der Einheit der Übung, ohne Einheit („85“, „112,5“).
+String fmtNum(Exercise? e, double kg) {
+  final v = toUnit(e, kg);
+  return fmtKg(e?.lbs == true ? (v * 10).round() / 10 : v);
 }
 
-/// Ein Satz zur Anzeige: „8 × 85 kg“, mit Körpergewicht „15 Wdh.“ bzw.
-/// „15 Wdh. + 5 kg“.
+/// Gewicht mit Einheit: „85 kg“, „190 lbs“.
+String fmtW(Exercise? e, double kg) => '${fmtNum(e, kg)} ${unitOf(e)}';
+
+/// Mit Vorzeichen: „+2,5 kg“, „−5 lbs“.
+String fmtWSigned(Exercise? e, double kg) => '${kg > 0 ? '+' : (kg < 0 ? '−' : '')}${fmtW(e, kg.abs())}';
+
+/// Gewicht zur Anzeige; bei Körpergewicht „Körpergewicht“, „KG + 5 kg“ bzw.
+/// mit Unterstützung (z. B. Band) „KG − 10 kg“.
+String weightText(Exercise? e, double w) {
+  if (e != null && e.bodyweight) return w == 0 ? 'Körpergewicht' : 'KG ${w > 0 ? '+' : '−'} ${fmtW(e, w.abs())}';
+  return fmtW(e, w);
+}
+
+/// Ein Satz zur Anzeige: „8 × 85 kg“, mit Körpergewicht „15 Wdh.“,
+/// „15 Wdh. + 5 kg“ bzw. „8 Wdh. − 10 kg“.
 String setLabel(Exercise? e, int reps, double w) {
-  if (e != null && e.bodyweight) return w == 0 ? '$reps Wdh.' : '$reps Wdh. + ${fmtKg(w)} kg';
-  return '$reps × ${fmtKg(w)} kg';
+  if (e != null && e.bodyweight) return w == 0 ? '$reps Wdh.' : '$reps Wdh. ${w > 0 ? '+' : '−'} ${fmtW(e, w.abs())}';
+  return '$reps × ${fmtW(e, w)}';
 }
 
 String fmtKg(double w) {
@@ -181,10 +204,11 @@ String fmtKg(double w) {
 /// * schwer: Gewicht halten; unter dem Zielbereich etwa 10 % runter.
 Recommendation recommend(Exercise e, List<SetEntry> sets, Rating rating) {
   final done = sets.where((s) => s.done).toList();
-  final w = done.map((s) => s.weight).fold<double>(0, math.max);
+  // Höchstes Gewicht; mit Unterstützung auch negativ.
+  final w = done.isEmpty ? 0.0 : done.map((s) => s.weight).reduce(math.max);
   final allTop = done.every((s) => s.reps >= e.repMax);
   final inRange = done.every((s) => s.reps >= e.repMin);
-  final step = fmtKg(e.step);
+  final step = fmtW(e, e.step);
   // Mit Körpergewicht wird über Wiederholungen gesteigert, Zusatzgewicht
   // legt man nur bewusst selbst drauf.
   if (e.bodyweight) {
@@ -199,13 +223,13 @@ Recommendation recommend(Exercise e, List<SetEntry> sets, Rating rating) {
   switch (rating) {
     case Rating.leicht when allTop:
       return Recommendation(w + 2 * e.step,
-          'Alle Sätze bei ${e.repMax} Wdh. und es wären noch einige gegangen: gleich zwei Stufen, +${fmtKg(2 * e.step)} kg.');
+          'Alle Sätze bei ${e.repMax} Wdh. und es wären noch einige gegangen: gleich zwei Stufen, +${fmtW(e, 2 * e.step)}.');
     case Rating.leicht when inRange:
-      return Recommendation(w + e.step, 'Im Zielbereich und noch Luft: +$step kg, dann wieder Richtung ${e.repMax} Wdh. arbeiten.');
+      return Recommendation(w + e.step, 'Im Zielbereich und noch Luft: +$step, dann wieder Richtung ${e.repMax} Wdh. arbeiten.');
     case Rating.leicht:
       return Recommendation(w, 'Noch unter ${e.repMin} Wdh.: Gewicht halten und mehr Wiederholungen schaffen.');
     case Rating.passend when allTop:
-      return Recommendation(w + e.step, 'Alle Sätze bei ${e.repMax} Wdh.: Zeit für +$step kg.');
+      return Recommendation(w + e.step, 'Alle Sätze bei ${e.repMax} Wdh.: Zeit für +$step.');
     case Rating.passend:
       return Recommendation(w, 'Gleiches Gewicht. Gesteigert wird, sobald alle Sätze ${e.repMax} Wdh. erreichen.');
     case Rating.schwer when !inRange:
@@ -255,7 +279,7 @@ class WorkoutSummary {
 
 /// Vergleicht das heutige Training mit dem letzten Mal: je Übung über das
 /// geschätzte 1RM, insgesamt über die bewegte Masse am selben Trainingstag.
-WorkoutSummary summarize(List<Session> history, String dayId, List<ExerciseLog> items) {
+WorkoutSummary summarize(List<Session> history, String dayId, List<ExerciseLog> items, [Exercise? Function(String)? exOf]) {
   Session? prev;
   for (var i = history.length - 1; i >= 0; i--) {
     if (history[i].day == dayId) {
@@ -275,7 +299,7 @@ WorkoutSummary summarize(List<Session> history, String dayId, List<ExerciseLog> 
     final t = it.topSet, pt = last.topSet;
     final dw = t.weight - pt.weight, dr = t.reps - pt.reps;
     final change = dw != 0
-        ? '${dw > 0 ? '+' : ''}${fmtKg(dw)} kg'
+        ? fmtWSigned(exOf?.call(it.exercise), dw)
         : dr != 0
             ? '${dr > 0 ? '+' : ''}$dr Wdh.'
             : 'gehalten';
